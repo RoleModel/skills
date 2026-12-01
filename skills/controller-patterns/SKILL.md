@@ -154,14 +154,6 @@ A concern that needs the record declares its own `before_action` and is included
 - **Forms** infer their URL from their record. Writing `url:` means the form changes a different record than it's built on: find that record and its RESTful action instead.
 - **Routes:** nested `resources` are `shallow: true`; a singular `resource` under a parent stays nested. Never use `controller:` in routes; when a name clash needs a namespace, use `module:`. URLs don't matter, helper names do: `order_shipping_path`, not `shipping_order_path`.
 
-## Reshaping an Existing Controller
-
-1. Write failing specs for the unauthorized paths first.
-2. Move every custom action into a resource controller in one of the shapes above. Ask before leaving one behind.
-3. Make nested `resources` shallow, and point member forms and links at the child alone.
-4. Rename the old route helpers at every caller in `app` and `spec`.
-5. Read each new controller against these shapes before running specs. A difference is either a bug or a question to raise in the PR.
-
 ## Gotchas
 
 - **Pundit apps:** `authorize!` becomes `authorize` (index passes the class, `authorize Widget`), `authorized_scope` becomes `policy_scope`, and `verify_authorized` is an `after_action`.
