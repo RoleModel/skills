@@ -146,4 +146,4 @@ checks each once and passes the ones present as `Also read`.
 | `rails-audit/references/security_checklist.md` | security |
 | `rails-audit/references/poro_patterns.md`, `code_smells.md` | maintainable, as reading guides |
 
-`rails-conventions/SKILL.md` reaches conventions through Rule sources.
+`controller-patterns/SKILL.md` reaches conventions through Rule sources.

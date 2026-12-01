@@ -185,5 +185,5 @@ To find and consolidate duplicated per-parent controllers already in a project, 
 
 ## Related Skills
 
-- **rails-conventions** — route concern, flash, and failed-save conventions
+- **controller-patterns** — controller shapes, authorization, redirects, and failed saves
 - **tdd** — request and system specs for the consolidated controller
