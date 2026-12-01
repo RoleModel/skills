@@ -1,8 +1,8 @@
 ---
 name: controller-patterns
-description: RoleModel's Rails controller shapes — the standard controller, a child resource, a view of a parent, and a state change — with authorization, strong params, redirects, modals and routes. Use before writing, reviewing or reshaping any controller or adding a route, and when the user says things like "add a controller for", "add a route for", "add an action to", "add a button that archives/approves/toggles", "review this controller", or "this controller is getting messy".
+description: RoleModel's Rails controller shapes — the standard controller, a child resource, and a view of a parent — with authorization, strong params, redirects, modals and routes. Use before writing, reviewing or reshaping any controller or adding a route, and when the user says things like "add a controller for", "add a route for", "add an action to", "review this controller", or "this controller is getting messy".
 metadata:
-  triggers: "rails controller, new controller, controller action, custom action, member action, routes.rb, nested resource, shallow routes, before_action, set_ method, authorize!, authorized_scope, policy_scope, params.expect, strong params, redirect_to, notice, unprocessable_content, state change, toggle, archive, bulk action, refactor controller, review controller"
+  triggers: "rails controller, new controller, controller action, custom action, member action, routes.rb, nested resource, shallow routes, before_action, set_ method, authorize!, authorized_scope, policy_scope, params.expect, strong params, redirect_to, notice, unprocessable_content, bulk action, refactor controller, review controller"
 ---
 
 # Controller Patterns
@@ -76,7 +76,7 @@ The controller is named for the child. The parent and child setters use exactly 
 Nest the route with `shallow: true`. Only `index`, `new` and `create` carry the parent's id; member actions find the child by its own id, which is why the setters split there. Forms and links for an existing child take the child alone (`simple_form_for @line_item`, `edit_line_item_path(@line_item)`); only a new child needs the parent (`simple_form_for [@order, @line_item]`).
 
 ```ruby
-# routes: resources :orders { resources :line_items, shallow: true }
+# routes: resources(:orders) { resources :line_items, shallow: true }
 class LineItemsController < ApplicationController
   before_action :set_order, only: %i[index new create]
   before_action :set_line_item, except: %i[index new create]
@@ -125,7 +125,7 @@ Nesting the route doesn't put the controller in a module: a nested resource gets
 A singular resource that shows or edits a slice of its parent (`resource :shipping` under an order) has the parent as its record. Its one setter loads **and authorizes** the parent, and the rule comes from the action (`show?`, `edit?`). An edit modal like this saves through the parent's own `update`, so it has no `update` of its own.
 
 ```ruby
-# routes: resources :orders { resource :shipping, only: :edit }
+# routes: resources(:orders) { resource :shipping, only: :edit }
 class ShippingsController < ApplicationController
   before_action :set_order
 
@@ -143,45 +143,16 @@ end
 
 A concern that needs the record declares its own `before_action` and is included right after the setter, because filters run in the order they're declared. An action never calls a setup method directly.
 
-## State Changes
-
-Archiving, approving, toggling or setting a status gets a singular resource under its parent: `create` to enter the state, `destroy` to leave it, or `edit`/`update` when the change takes input. It never gets a member action. Each transition has its own rule on the parent's policy, so the setter only loads the parent and each action authorizes with `to:`. This is the one shape where `to:` is normal.
-
-```ruby
-# routes: resources :widgets { scope(module: :widgets) { resource :archive, only: %i[create destroy] } }
-module Widgets
-  class ArchivesController < ApplicationController
-    before_action :set_widget
-
-    def create
-      authorize!(@widget, to: :archive?).archive
-      redirect_back_or_to @widget, notice: 'Successfully Archived Widget'
-    end
-
-    def destroy
-      authorize!(@widget, to: :unarchive?).unarchive
-      redirect_back_or_to @widget, notice: 'Successfully Restored Widget'
-    end
-
-    private
-
-    def set_widget
-      @widget = Widget.find(params[:widget_id])
-    end
-  end
-end
-```
-
 ## Rules
 
-- **Authorization:** exactly one `authorize!` per action, on the line that loads the record: in `set_*`, or in `new`/`create` on the built record. `index` calls bare `authorize!` and loads through `authorized_scope`. Let the action name the rule; state changes are the only exception.
+- **Authorization:** exactly one `authorize!` per action, on the line that loads the record: in `set_*`, or in `new`/`create` on the built record. `index` calls bare `authorize!` and loads through `authorized_scope`. Let the action name the rule.
 - **Responses:** `index`, `show`, `new` and `edit` render their own template, never `render partial:`. `create`/`update`/`destroy` redirect on success with a `notice:` or `alert:` and no explicit status; use `redirect_back_or_to` when the page that opened the modal is where the user should land. A failed save re-renders `new`/`edit` with `status: :unprocessable_content`. Use `save`/`update` in a conditional, never `save!`/`update!` with a rescue.
 - **Turbo:** no Turbo Stream responses for CRUD. A redirect to the same page morphs in place. A lazily loaded part of a page is a `turbo_frame_tag` whose `src` points at its own resource's `index` or `show`, not a controller or action of its own.
 - **No custom actions.** Every page is a resource, and a tab of a parent's page is a nested resource. A bulk change is one standard action over selected ids (`destroy` on a singular resource taking `widget_ids[]`), not a per-record action plus a `*_all` route.
-- **Shape:** order actions `index`, `show`, `new`, `edit`, `create`, `update`, `destroy`, then `private`. One or two `set_*` hooks. Each action assigns exactly one instance variable, besides the parent a nested controller loads; a page that needs more has a presenter.
+- **Shape:** order actions `index`, `show`, `new`, `edit`, `create`, `update`, `destroy`, then `private`. One or two `set_*` hooks.
 - **Strong params** live in `<resource>_params` with `params.expect`, passed straight into `new`/`update`. Never pick values out by key or rename keys: a form field's name maps to a writer on the model or form object. When an action does something unusual, reshape the model (a virtual attribute, a writer, a form object), not the controller.
 - **Forms** infer their URL from their record. Writing `url:` means the form changes a different record than it's built on: find that record and its RESTful action instead.
-- **Routes:** nested `resources` are `shallow: true`; a singular `resource` under a parent stays nested. Never use `controller:` in routes; use `module:`. URLs don't matter, helper names do: `order_shipping_path`, not `shipping_order_path`.
+- **Routes:** nested `resources` are `shallow: true`; a singular `resource` under a parent stays nested. Never use `controller:` in routes; when a name clash needs a namespace, use `module:`. URLs don't matter, helper names do: `order_shipping_path`, not `shipping_order_path`.
 
 ## Reshaping an Existing Controller
 
@@ -193,6 +164,6 @@ end
 
 ## Gotchas
 
-- **Pundit apps:** `authorize!` becomes `authorize` (index passes the class, `authorize Widget`), `authorized_scope` becomes `policy_scope`, `to: :archive?` becomes a second argument, and `verify_authorized` is an `after_action`.
+- **Pundit apps:** `authorize!` becomes `authorize` (index passes the class, `authorize Widget`), `authorized_scope` becomes `policy_scope`, and `verify_authorized` is an `after_action`.
 - **`params.expect` needs double brackets for `has_many` nested attributes:** `line_items_attributes: [%i[id quantity _destroy]]`. The single-bracket form silently drops every nested record under `expect`, though it works under `permit`. A `has_one` takes single brackets.
 - **Bare `authorize!` infers the policy from the controller name**, one more reason to name a nested controller after the model it lists.
