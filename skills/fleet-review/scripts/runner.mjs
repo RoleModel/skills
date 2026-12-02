@@ -7,7 +7,8 @@
 //   node runner.mjs status                     print the latest run's phase and URL
 //
 // Pipeline: core reviewers use Sonnet high; Opus selects conditional roles and their tiers;
-// Sol validates, with Astra as needed;
+// findings are traced to the commits and pull requests that introduced them; Sol validates,
+// checks existing PR comments, and sorts out quick tidies and behavior notes, with Astra as needed;
 // Sonnet dedupes into the final report.
 
 import { spawn, execFileSync } from 'node:child_process';
@@ -40,6 +41,10 @@ const KEEP_ALIVE_MS = 120 * MIN; // keep the live view up this long after the ru
 const PORTS = Array.from({ length: 20 }, (_, i) => 4517 + i);
 const ACTIVITY_CAP = 60;
 const SEVERITY_ORDER = { high: 0, med: 1, low: 2 };
+// Sol can settle a finding without a second opinion: drop it, keep it as a quick tidy, or keep it
+// as a behavior note (the behavior changed, but the base already failed or never reached it).
+const SOL_ONLY_VERDICTS = ['low_risk', 'tidy', 'behavior_note'];
+const EVIDENCE_EXTENSIONS = /\.(png|jpe?g|gif|webp|webm|mp4|mov)$/i;
 
 // ---- small helpers --------------------------------------------------------------------------
 function arg(name, fallback = null) {
@@ -120,6 +125,124 @@ function collectDiff() {
   return { repo, gitDir, branch, base, mergeBase, patch, files: files.size, insertions, deletions, untracked: untracked.length };
 }
 
+function gh(args) {
+  return execFileSync('gh', args, { cwd: state.run.repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 }).trim();
+}
+
+// ---- where each finding came from ------------------------------------------------------------
+function parseLocations(location) {
+  const out = [];
+  for (const m of String(location || '').matchAll(/([\w@./[\]-]+\.\w+):(\d+)/g)) out.push({ file: m[1], line: Number(m[2]) });
+  return out;
+}
+
+function makeAttributor() {
+  const { repo, mergeBase } = state.run;
+  let nameWithOwner = null;
+  let ghError = null;
+  try { nameWithOwner = gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']); } catch (e) { ghError = (e.stderr || e.message || '').toString().trim().split('\n')[0]; }
+  const commits = new Map();
+
+  // Ask GitHub first: local remote-tracking refs go stale whenever a stack is restacked.
+  const baseContains = (ref, sha) => {
+    try {
+      const status = gh(['api', `repos/${nameWithOwner}/compare/${encodeURIComponent(ref)}...${sha}`, '--jq', '.status']);
+      return status === 'behind' || status === 'identical';
+    } catch {}
+    for (const candidate of [`origin/${ref}`, ref]) {
+      if (gitOk(['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`])) return gitOk(['merge-base', '--is-ancestor', sha, candidate]);
+    }
+    return false;
+  };
+
+  const commitInfo = (sha) => {
+    if (commits.has(sha)) return commits.get(sha);
+    const info = { sha, subject: '', preexisting: false, uncommitted: /^0+$/.test(sha), pr: null };
+    if (!info.uncommitted) {
+      try { info.subject = git(['log', '-1', '--format=%s', sha], { cwd: repo }); } catch {}
+      info.preexisting = gitOk(['merge-base', '--is-ancestor', sha, mergeBase]);
+      if (!info.preexisting && nameWithOwner) {
+        try {
+          // GitHub lists every PR whose branch contains the commit, so in a stack every layer above
+          // matches too. The PR that introduced it is the one whose base doesn't contain it.
+          const prs = JSON.parse(gh(['api', `repos/${nameWithOwner}/commits/${sha}/pulls`]));
+          const open = prs.filter((p) => p.state === 'open');
+          const pick = open.find((p) => !baseContains(p.base.ref, sha))
+            || prs.filter((p) => p.merged_at).sort((a, b) => a.number - b.number)[0]
+            || open.sort((a, b) => a.number - b.number)[0];
+          if (pick) info.pr = { number: pick.number, title: pick.title, url: pick.html_url };
+        } catch {}
+      }
+    }
+    commits.set(sha, info);
+    return info;
+  };
+
+  const attribute = (finding) => {
+    const seen = new Map();
+    for (const { file, line } of parseLocations(finding.location)) {
+      try {
+        const out = git(['blame', '--porcelain', '-L', `${line},${line}`, '--', file], { cwd: repo });
+        const sha = out.split('\n')[0].split(' ')[0];
+        if (sha && !seen.has(sha)) seen.set(sha, commitInfo(sha));
+      } catch {}
+    }
+    return [...seen.values()];
+  };
+
+  return { attribute, nameWithOwner, ghError };
+}
+
+function originLabel(origin = []) {
+  if (!origin.length) return '';
+  const parts = [];
+  for (const o of origin) {
+    let label;
+    if (o.uncommitted) label = 'uncommitted changes';
+    else if (o.pr) label = `#${o.pr.number}`;
+    else label = `${o.sha.slice(0, 10)} "${o.subject}"`;
+    if (o.preexisting) label = `pre-existing (${o.sha.slice(0, 10)})`;
+    if (!parts.includes(label)) parts.push(label);
+  }
+  return parts.join(', ');
+}
+
+// ---- comments already on the PRs being reviewed ----------------------------------------------
+const PR_COMMENTS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
+  reviewThreads(first:100){nodes{isResolved comments(first:20){nodes{author{login __typename} body path line originalLine url}}}}
+  reviews(first:100){nodes{author{login __typename} body url state}}
+  comments(first:100){nodes{author{login __typename} body url}}}}}`;
+
+function collectPrComments(attributor, prNumbers) {
+  if (!attributor.nameWithOwner) return { comments: [], note: `Couldn't load PR comments (${attributor.ghError || 'no GitHub repo found'}).` };
+  try {
+    const current = gh(['pr', 'view', '--json', 'number', '--jq', '.number']);
+    if (current) prNumbers.add(Number(current));
+  } catch {}
+  if (!prNumbers.size) return { comments: [], note: 'No pull requests found for this diff, so no existing comments were checked.' };
+  const [owner, name] = attributor.nameWithOwner.split('/');
+  const isBot = (a) => !a || a.__typename === 'Bot' || /\[bot\]$/.test(a.login || '');
+  const clip = (s) => (s.length > 1500 ? s.slice(0, 1497) + '…' : s);
+  const comments = [];
+  const failed = [];
+  for (const number of [...prNumbers].sort((a, b) => a - b).slice(0, 30)) {
+    try {
+      const pr = JSON.parse(gh(['api', 'graphql', '-f', `query=${PR_COMMENTS_QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`])).data.repository.pullRequest;
+      for (const t of pr.reviewThreads.nodes) {
+        t.comments.nodes.forEach((c, i) => {
+          if (isBot(c.author) || !c.body.trim()) return;
+          comments.push({ pr: number, kind: i ? 'thread reply' : 'review thread', resolved: t.isResolved, author: c.author.login, path: c.path, line: c.line ?? c.originalLine, url: c.url, body: clip(c.body) });
+        });
+      }
+      for (const r of pr.reviews.nodes) if (!isBot(r.author) && r.body.trim()) comments.push({ pr: number, kind: 'review', author: r.author.login, url: r.url, body: clip(r.body) });
+      for (const c of pr.comments.nodes) if (!isBot(c.author) && c.body.trim()) comments.push({ pr: number, kind: 'comment', author: c.author.login, url: c.url, body: clip(c.body) });
+    } catch { failed.push(`#${number}`); }
+  }
+  const prs = [...prNumbers].sort((a, b) => a - b).map((n) => `#${n}`).join(', ');
+  const note = `${comments.length} existing comment${comments.length === 1 ? '' : 's'} from ${prs}${failed.length ? ` (couldn't load ${failed.join(', ')})` : ''}.`;
+  return { comments, note };
+}
+
 function latestPointer(gitDir) {
   return path.join(gitDir, 'fleet-review', 'latest');
 }
@@ -180,9 +303,12 @@ const FINDINGS_SCHEMA = {
 
 function validatorSchema(ids, primary) {
   const verdicts = ['confirmed', 'rejected', 'unverifiable'];
-  if (primary) verdicts.push('low_risk');
-  const secondOpinion = primary
-    ? { second_opinion: { type: 'boolean', description: 'Request an independent check of these finding IDs' } }
+  if (primary) verdicts.push(...SOL_ONLY_VERDICTS);
+  const primaryFields = primary
+    ? {
+      second_opinion: { type: 'boolean', description: 'Request an independent check of these finding IDs' },
+      already_raised: { type: 'string', description: 'URL of an existing PR comment that already raises this issue, or an empty string' },
+    }
     : {};
   return {
     type: 'object', additionalProperties: false, required: ['results'],
@@ -191,7 +317,7 @@ function validatorSchema(ids, primary) {
         type: 'array',
         items: {
           type: 'object', additionalProperties: false,
-          required: ['finding_ids', 'verdict', 'reason', 'title', 'severity', 'location', ...Object.keys(secondOpinion)],
+          required: ['finding_ids', 'verdict', 'reason', 'title', 'severity', 'location', 'evidence_files', ...Object.keys(primaryFields)],
           properties: {
             finding_ids: { type: 'array', items: { type: 'string', enum: ids } },
             verdict: { type: 'string', enum: verdicts },
@@ -199,7 +325,8 @@ function validatorSchema(ids, primary) {
             title: { type: 'string' },
             severity: SEVERITY,
             location: { type: 'string' },
-            ...secondOpinion,
+            evidence_files: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots or videos that show the problem; empty when none' },
+            ...primaryFields,
           },
         },
       },
@@ -268,6 +395,14 @@ function startServer() {
     } else if (url === '/state') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(state));
+    } else if (url === '/evidence') {
+      const evidenceRoot = path.join(runDir, 'evidence') + path.sep;
+      const file = path.resolve(new URL(req.url, 'http://x').searchParams.get('path') || '');
+      if (!file.startsWith(evidenceRoot) || !EVIDENCE_EXTENSIONS.test(file) || !fs.existsSync(file)) { res.writeHead(404); res.end('Not found'); return; }
+      const ext = path.extname(file).slice(1).toLowerCase();
+      const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime' }[ext];
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
     } else if (url === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       res.write(`data: ${JSON.stringify(state)}\n\n`);
@@ -311,7 +446,7 @@ function describeTool(name, input = {}) {
   }
 }
 
-function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], scratchDir = null }) {
+function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [] }) {
   return new Promise((resolve) => {
     node.status = 'running';
     node.startedAt = Date.now();
@@ -338,7 +473,9 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], scratchDir
       args = ['exec', '-m', cfg.model, '-s', cfg.sandbox || 'read-only', '--json', '--skip-git-repo-check',
         '--output-schema', schemaFile, '-o', lastFile, '-C', cwd];
       if (cfg.effort) args.push('-c', `model_reasoning_effort="${cfg.effort}"`);
-      if (scratchDir) args.push('--add-dir', scratchDir);
+      // Validators may need a local app server and a headless browser to capture evidence.
+      if (cfg.sandbox === 'workspace-write') args.push('-c', 'sandbox_workspace_write.network_access=true');
+      for (const d of addDirs) args.push('--add-dir', d);
       args.push('-');
     }
     fs.writeFileSync(path.join(runDir, 'agents', `${tag}.prompt.md`), prompt);
@@ -482,27 +619,46 @@ async function runRole(role, roles, tier) {
   save();
 }
 
-async function runValidator(id, findings) {
+async function runValidator(id, findings, prComments) {
   const node = state.nodes[id];
   const primary = id === 'sol';
   const scratchDir = path.join(os.tmpdir(), 'fleet-review', state.run.id, id);
+  const evidenceDir = path.join(runDir, 'evidence');
   fs.mkdirSync(scratchDir, { recursive: true });
+  fs.mkdirSync(evidenceDir, { recursive: true });
   const validationFocus = primary
-    ? readPrompt('sol-risk').trim()
+    ? fill(readPrompt('sol-risk'), { prCommentsNote: prComments.note, prCommentsPath: prComments.path }).trim()
     : 'You are giving an independent second opinion on the findings below. Review only these finding IDs.';
   const prompt = fill(readPrompt('validator'), {
-    ...baseVars(), scratchDir, validationFocus, findingsJson: JSON.stringify(findings),
+    ...baseVars(), scratchDir, evidenceDir, validationFocus, findingsJson: JSON.stringify(findings),
   });
   const res = await runAgent(node, AGENTS[id], prompt, validatorSchema(findings.map((f) => f.id), primary), {
-    timeout: TIMEOUTS.validator, scratchDir,
+    timeout: TIMEOUTS.validator, addDirs: [scratchDir, evidenceDir],
   });
   node.results = res.ok ? (res.output.results || []).slice().sort(bySeverity) : [];
+  for (const r of node.results) r.evidence_files = keepEvidence(r, evidenceDir);
   const verdicts = findingVerdicts(node.results);
   node.verdicts = verdicts;
-  node.counts = { confirmed: 0, rejected: 0, unverifiable: 0, low_risk: 0 };
-  for (const v of Object.values(verdicts)) node.counts[v]++;
+  node.counts = { confirmed: 0, rejected: 0, unverifiable: 0, low_risk: 0, tidy: 0, behavior_note: 0 };
+  for (const v of Object.values(verdicts)) node.counts[v] = (node.counts[v] || 0) + 1;
   save();
   return res.ok ? node.results : null;
+}
+
+// Keep evidence that exists, copying anything outside the run's evidence folder into it so it
+// outlives the scratch directory.
+function keepEvidence(result, evidenceDir) {
+  const kept = [];
+  for (const raw of result.evidence_files || []) {
+    const file = path.resolve(state.run.repo, String(raw));
+    if (!EVIDENCE_EXTENSIONS.test(file) || !fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
+    if (file.startsWith(evidenceDir + path.sep)) { kept.push(file); continue; }
+    const dest = path.join(evidenceDir, result.finding_ids.join('-'), path.basename(file));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(file, dest);
+    kept.push(dest);
+  }
+  return kept;
 }
 
 function findingVerdicts(results) {
@@ -520,29 +676,89 @@ function fallbackBuckets(findings, secondOpinionIds, va = {}, vs = {}) {
     if (conf === 2) out.confirmed_both.push(item);
     else if (conf === 1 && [a, s].includes('rejected')) out.disagreements.push(item);
     else if (conf === 1) out.confirmed_one.push(item);
-    else if ([a, s].includes('rejected') && ![a, s].includes('unverifiable') && ![a, s].includes('no verdict')) continue;
     else out.dropped.push({ title: f.title, finding_ids: [f.id], reason: `Astra: ${a}, Sol: ${s}` });
   }
   return out;
+}
+
+function emptyFinal() {
+  return { confirmed_both: [], confirmed_one: [], disagreements: [], behavior_notes: [], tidy: [], already_raised: [], dropped: [] };
+}
+
+// Origins and evidence follow finding ids, so they survive deduplication.
+function decorate(item) {
+  const ids = item.finding_ids || [];
+  const origin = new Map();
+  for (const f of state.findings) if (ids.includes(f.id)) for (const o of f.origin || []) origin.set(o.sha, o);
+  const evidence = new Set(item.evidence_files || []);
+  for (const id of ['sol', 'astra']) {
+    for (const r of state.nodes[id].results || []) if (r.finding_ids.some((x) => ids.includes(x))) for (const e of r.evidence_files || []) evidence.add(e);
+  }
+  return { ...item, origin: [...origin.values()], evidence_files: [...evidence] };
+}
+
+function settledItem(r) {
+  return { title: r.title, severity: r.severity, location: r.location, summary: r.reason, finding_ids: r.finding_ids, url: r.already_raised || '', sol: r.verdict, evidence_files: r.evidence_files || [] };
+}
+
+// Every reviewer finding gets exactly one line saying where it ended up.
+function accountFor(final) {
+  const buckets = [
+    ['confirmed_both', 'Confirmed by both'], ['confirmed_one', 'Confirmed by one'], ['disagreements', 'Disagreement'],
+    ['behavior_notes', 'Behavior note (not a regression)'], ['tidy', 'Quick tidy'], ['already_raised', 'Already raised on GitHub'], ['dropped', 'Dropped'],
+  ];
+  return state.findings.map((f) => {
+    for (const [key, label] of buckets) {
+      const item = (final[key] || []).find((it) => (it.finding_ids || []).includes(f.id));
+      if (!item) continue;
+      const others = item.finding_ids.filter((x) => x !== f.id);
+      const detail = ['dropped', 'behavior_notes', 'tidy'].includes(key) ? item.reason || item.summary || '' : key === 'already_raised' ? item.url : '';
+      return { id: f.id, role: f.role, title: f.title, origin: originLabel(f.origin), status: label, merged: others, detail };
+    }
+    return { id: f.id, role: f.role, title: f.title, origin: originLabel(f.origin), status: 'No verdict returned', merged: [], detail: '' };
+  });
 }
 
 function renderReport(final, note = '') {
   const r = state.run;
   const lines = [`## Fleet review: \`${r.branch}\` vs \`${r.base}\``, ''];
   if (note) lines.push(`> ${note}`, '');
-  const section = (title, items, withBoth) => {
+  const evidence = (it) => {
+    for (const file of it.evidence_files || []) lines.push(`   ![${(it.finding_ids || []).join(', ')} ${path.basename(file, path.extname(file))}](${file})`);
+  };
+  const section = (title, items, { withBoth = false, tag = null, hideEmpty = false } = {}) => {
+    if (hideEmpty && !items.length) return;
     lines.push(`### ${title} (${items.length})`, '');
     if (!items.length) { lines.push('None.', ''); return; }
     items.slice().sort(bySeverity).forEach((it, i) => {
-      lines.push(`${i + 1}. **[${it.severity.toUpperCase()}] ${it.title}** \`${it.location}\``);
+      const t = tag || it.severity.toUpperCase();
+      const where = originLabel(it.origin);
+      lines.push(`${i + 1}. **[${t}] ${it.title}** \`${it.location}\`${where ? ` · introduced in ${where}` : ''}`);
       lines.push(`   ${it.summary}`);
+      if (it.url) lines.push(`   - Already raised: ${it.url} (Sol: ${it.sol})`);
       if (withBoth) lines.push(`   - Astra: ${it.astra}`, `   - Sol: ${it.sol}`);
+      evidence(it);
     });
     lines.push('');
   };
-  section('Confirmed by both', final.confirmed_both, false);
-  section('Confirmed by one', final.confirmed_one, true);
-  section('Disagreements', final.disagreements, true);
+  section('Confirmed by both', final.confirmed_both);
+  section('Confirmed by one', final.confirmed_one, { withBoth: true });
+  section('Disagreements', final.disagreements, { withBoth: true });
+  section('Behavior notes: changed, but not regressions', final.behavior_notes, { tag: 'NOTE', hideEmpty: true });
+  section('Quick tidies', final.tidy, { tag: 'TIDY', hideEmpty: true });
+  section('Already raised on GitHub', final.already_raised, { tag: 'RAISED', hideEmpty: true });
+  const accounting = accountFor(final);
+  state.accounting = accounting;
+  if (accounting.length) {
+    lines.push(`### Every finding (${accounting.length})`, '');
+    for (const a of accounting) {
+      const bits = [a.role, a.origin].filter(Boolean).join(' · ');
+      const merged = a.merged.length ? ` (merged with ${a.merged.join(', ')})` : '';
+      const detail = a.detail ? `: ${a.detail.length > 220 ? a.detail.slice(0, 217) + '…' : a.detail}` : '';
+      lines.push(`- **${a.id}** ${a.title} · ${bits}. **${a.status}**${merged}${detail}`);
+    }
+    lines.push('');
+  }
   return lines.join('\n');
 }
 
@@ -572,11 +788,14 @@ async function pipeline(roles) {
   await Promise.all(selected.map((r) => runRole(r, roles, decisions[r.id].tier)));
 
   const findings = [];
+  const attributor = makeAttributor();
+  const prNumbers = new Set();
   for (const r of [...roles.core, ...roles.conditional]) {
     for (const f of state.nodes[r.id].findings || []) {
-      const id = `F${findings.length + 1}`;
-      f.id = id;
-      findings.push({ id, role: r.name, ...f });
+      f.id = `F${findings.length + 1}`;
+      f.origin = attributor.attribute(f);
+      for (const o of f.origin) if (o.pr) prNumbers.add(o.pr.number);
+      findings.push({ id: f.id, role: r.name, ...f });
     }
   }
   state.findings = findings;
@@ -586,29 +805,41 @@ async function pipeline(roles) {
   save();
   if (!findings.length) {
     for (const id of ['astra', 'sol', 'final']) state.nodes[id].status = 'skipped';
-    state.final = { confirmed_both: [], confirmed_one: [], disagreements: [], dropped: [] };
+    state.final = emptyFinal();
     return finish(renderReport(state.final, ['No reviewer reported any findings.', roleNote].filter(Boolean).join(' ')));
   }
 
   state.run.phase = 'validate';
   save();
-  const rs = await runValidator('sol', findings);
-  const solResults = (rs || []).filter((r) => r.verdict !== 'low_risk');
-  // A conflicting verdict or explicit second-opinion request keeps a finding in review.
-  const reviewIds = new Set((rs || [])
-    .filter((r) => r.verdict !== 'low_risk' || r.second_opinion !== false)
-    .flatMap((r) => r.finding_ids));
-  const filtered = (rs || [])
-    .filter((r) => r.verdict === 'low_risk' && r.second_opinion === false)
-    .map(({ title, finding_ids, reason }) => ({
-      title, finding_ids: finding_ids.filter((id) => !reviewIds.has(id)), reason: `Sol filtered for low practical risk. ${reason}`,
-    }))
+  const prComments = collectPrComments(attributor, prNumbers);
+  prComments.path = path.join(runDir, 'pr-comments.json');
+  fs.writeFileSync(prComments.path, JSON.stringify(prComments.comments, null, 2));
+  state.run.prComments = prComments.note;
+  save();
+  const rs = await runValidator('sol', findings, prComments);
+  const results = rs || [];
+  const isRaised = (r) => /^https?:\/\//.test((r.already_raised || '').trim());
+  const settles = (r) => isRaised(r) || ['tidy', 'behavior_note'].includes(r.verdict) || (r.verdict === 'low_risk' && r.second_opinion === false);
+  // A finding stays in review if any result for it asks for more checking.
+  const reviewIds = new Set(results.filter((r) => !settles(r)).flatMap((r) => r.finding_ids));
+  const settledBy = (pred) => results.filter((r) => settles(r) && pred(r))
+    .map((r) => ({ ...r, finding_ids: r.finding_ids.filter((id) => !reviewIds.has(id)) }))
     .filter((r) => r.finding_ids.length);
+  const raised = settledBy(isRaised).map((r) => decorate(settledItem(r)));
+  const tidy = settledBy((r) => !isRaised(r) && r.verdict === 'tidy').map((r) => decorate(settledItem(r)));
+  const notes = settledBy((r) => !isRaised(r) && r.verdict === 'behavior_note').map((r) => decorate(settledItem(r)));
+  const filtered = settledBy((r) => !isRaised(r) && r.verdict === 'low_risk')
+    .map(({ title, finding_ids, reason }) => ({ title, finding_ids, reason: `Sol filtered for low practical risk. ${reason}` }));
+  const settledIds = new Set([...raised, ...tidy, ...notes, ...filtered].flatMap((r) => r.finding_ids));
+  const remaining = findings.filter((f) => !settledIds.has(f.id));
   const filteredIds = new Set(filtered.flatMap((r) => r.finding_ids));
-  const remaining = findings.filter((f) => !filteredIds.has(f.id));
-  const riskNote = filteredIds.size
-    ? `Sol filtered ${filteredIds.size} of ${findings.length} findings for low practical risk. Reasons are in the dashboard.`
-    : '';
+  const riskNote = [
+    filteredIds.size ? `Sol dropped ${filteredIds.size} of ${findings.length} findings for low practical risk.` : '',
+    tidy.length ? `${tidy.length} quick tid${tidy.length === 1 ? 'y' : 'ies'}.` : '',
+    raised.length ? `${raised.length} already raised on GitHub.` : '',
+    prComments.note,
+  ].filter(Boolean).join(' ');
+  const solResults = results.filter((r) => !settles(r) || r.finding_ids.some((id) => reviewIds.has(id)));
   const resolvedIds = new Set(solResults
     .filter((r) => !r.second_opinion && ['confirmed', 'rejected'].includes(r.verdict))
     .flatMap((r) => r.finding_ids));
@@ -623,15 +854,16 @@ async function pipeline(roles) {
     astra.status = 'skipped';
     astra.reason = 'No second opinion requested.';
   }
+  const settledFinal = (base) => ({ ...emptyFinal(), ...base, behavior_notes: notes, tidy, already_raised: raised, dropped: [...(base.dropped || []), ...filtered] });
   if (!remaining.length) {
     state.nodes.final.status = 'skipped';
-    state.final = { confirmed_both: [], confirmed_one: [], disagreements: [], dropped: filtered };
+    state.final = settledFinal({});
     return finish(renderReport(state.final, [riskNote, roleNote].filter(Boolean).join(' ')));
   }
-  const ra = secondOpinion.length ? await runValidator('astra', secondOpinion) : null;
+  const ra = secondOpinion.length ? await runValidator('astra', secondOpinion, prComments) : null;
   if (!ra && !rs) {
     state.nodes.final.status = 'skipped';
-    const list = findings.map((f, i) => `${i + 1}. **[${f.severity.toUpperCase()}] ${f.title}** \`${f.location}\` (${f.role})\n   ${f.problem}`).join('\n');
+    const list = findings.map((f, i) => `${i + 1}. **[${f.severity.toUpperCase()}] ${f.title}** \`${f.location}\` (${f.role}${originLabel(f.origin) ? `, ${originLabel(f.origin)}` : ''})\n   ${f.problem}`).join('\n');
     return finish(`## Fleet review: \`${state.run.branch}\` vs \`${state.run.base}\`\n\n> Both validators failed, so these findings are unvalidated. ${roleNote}\n\n${list}`, 'failed');
   }
 
@@ -650,13 +882,15 @@ async function pipeline(roles) {
   });
   const res = await runAgent(state.nodes.final, AGENTS.final, prompt, finalSchema(ids), { timeout: TIMEOUTS.final });
   let note = [riskNote, roleNote, ...validationNotes].filter(Boolean).join(' ');
+  let base;
   if (res.ok) {
-    state.final = res.output;
+    base = res.output;
   } else {
-    state.final = fallbackBuckets(remaining, secondOpinionIds, astra.verdicts, findingVerdicts(solResults));
+    base = fallbackBuckets(remaining, secondOpinionIds, astra.verdicts, findingVerdicts(solResults));
     note = `The final dedupe step failed (${res.error}). The report lists each finding separately. ${note}`;
   }
-  state.final.dropped.push(...filtered);
+  for (const key of ['confirmed_both', 'confirmed_one', 'disagreements']) base[key] = base[key].map(decorate);
+  state.final = settledFinal(base);
   finish(renderReport(state.final, note.trim()));
 }
 
