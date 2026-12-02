@@ -5,7 +5,7 @@ allowed-tools: Read, Write, Edit, Glob
 compatibility: Designed for Claude Code (or similar products)
 metadata:
   author: rolemodel
-  version: "3.1"
+  version: "3.2"
   triggers: "WRAP UP, wrap this up, finish this session, wrap, end session, close out, save progress, done for the day, that's it for today, that's it for this session"
 ---
 
@@ -38,7 +38,7 @@ What survives that bar is usually one of two things: **a rule this project has s
 
 **Update an existing file rather than adding one.** A new file is justified only when no existing file covers the topic. If nothing in the table fits, ask the user — don't invent a folder.
 
-Read the "What belongs in a convention file" section of `docs/CONVENTIONS.md` before writing a convention, and keep new `docs/CONVENTIONS.md` entries to one clause with an accurate `<!-- paths: -->` glob so the hook surfaces them.
+Keep a new `docs/CONVENTIONS.md` entry to one clause in the shape `- [Title](conventions/<slug>.md) — <clause> <!-- paths: glob, glob -->`. The hook splits the globs on commas, so list each one separately; brace alternation like `{rb,erb}` breaks.
 
 If `.github/instructions/conventions.instructions.md` exists and the session changed what it asserts, update it. It points at `docs/CONVENTIONS.md`; never copy a convention into it.
 

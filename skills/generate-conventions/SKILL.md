@@ -6,17 +6,16 @@ description: >
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion
 metadata:
   author: rolemodel
-  version: "1.1"
+  version: "1.2"
   triggers: "generate conventions, write conventions, document our conventions, mine review history, what do reviewers keep flagging, audit past PR feedback, update conventions from code reviews"
 ---
 
 # Generate Conventions
 
-## 1. Read the bar
+## 1. Read what's there
 
-`docs/CONVENTIONS.md` must exist. If it doesn't, run `scaffold-docs` first. Its "What
-belongs in a convention file" section governs everything below. Read the existing
-`docs/conventions/` files too: a rule that fits one of them is an edit.
+`docs/CONVENTIONS.md` must exist. If it doesn't, run `scaffold-docs` first. Read it and
+the existing `docs/conventions/` files: a rule that fits one of them is an edit.
 
 ## 2. Gather candidates
 
@@ -66,8 +65,9 @@ weigh what they say over what most files do.
 ## 3. Kill most of them
 
 Drop a candidate when a linter or test already fails on the violation, one file shows it,
-a manifest pins it, it restates a framework default, it's true of any codebase, or it
-happened once and nobody defends it. What survives is **how this project does something**
+a manifest pins it, it restates a framework default or the implementation (signatures,
+arguments, step-by-step walkthroughs), it's true of any codebase, or it happened once and
+nobody defends it. What survives is **how this project does something**
 or **taste**, and would cost someone a wrong guess.
 
 ## 4. Confirm one at a time
@@ -86,8 +86,12 @@ non-obvious. Three to seven lines. Ten is long. Fifteen means two rules, or none
 - A code sample only where prose can't state the rule. Once, three lines.
 - No headings below the title.
 
-Add one `docs/CONVENTIONS.md` entry: a clause after the separator, plus an accurate
-`<!-- paths: -->` glob so the hook surfaces it on edit.
+Add one `docs/CONVENTIONS.md` entry in the shape
+`- [Title](conventions/<slug>.md) — <one clause> <!-- paths: glob, glob -->`, with globs
+accurate enough that the hook surfaces it on edit. The hook splits them on commas and
+matches each with `File.fnmatch?` in pathname mode against the repo-relative path: `**/`
+spans any number of directories, a bare `*` stops at a `/`, and brace alternation like
+`{rb,erb}` breaks, so list each glob separately.
 
 ## 6. Verify and report
 
