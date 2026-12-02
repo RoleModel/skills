@@ -36,7 +36,7 @@ What isn't a skill: a project's own conventions (put those in its `AGENTS.md` or
 
 | Skill | Description |
 |-------|-------------|
-| **[rails-conventions](skills/rails-conventions)** | RoleModel's Rails conventions where they differ from what an agent writes by default: flash wording, `:unprocessable_content`, Simple Form for every form, `parent_resource.name.classify` in route concerns, and gotchas for `params.expect` with nested attributes and Lexxy change events. |
+| **[controller-patterns](skills/controller-patterns)** | RoleModel's controller shapes (standard, child resource, view of a parent) with ActionPolicy authorization, `params.expect`, redirects, modals, shallow routes, and no custom actions. Pundit mapping in Gotchas. |
 | **[dynamic-forms](skills/dynamic-forms)** | Forms that change as they are filled in (dependent dropdowns, conditional fields, dynamic option lists) with the `turbo_form` gem, RoleModel's mechanism for dynamic form interaction. Supersedes hand-wired `turbo_fetch`. |
 | **[turbo-modals](skills/turbo-modals)** | RoleModel's Turbo Frame modal and panel pattern from `rolemodel_rails`: `modal_link_to`, `render layout: 'modal'`, 422 on errors, redirect on success, and never the `layout` class method. |
 | **[soft-destroyable](skills/soft-destroyable)** | Soft-delete models with the `SoftDestroyable` concern from `rolemodel_rails` — `kept`/`only_deleted` instead of a default scope, cascading soft destroy and timestamp-matched restore, and the shared example. |
@@ -205,8 +205,9 @@ After updating, check for symlinks or `CLAUDE.md` / `copilot-instructions.md` li
 |---------|-------------|
 | `laws-of-ux`, `usability-heuristics`, `ai-ux-enhancements` | `ux-review` |
 | `theming-context` | `optics-context` (theming is in `references/theming.md`) |
-| `controller-patterns`, `routing-patterns`, `frontend-patterns` | `rails-conventions` |
-| `dynamic-nested-attributes`, `form-auto-save`, `action-cable`, `stimulus-controllers`, `json-typed-attributes`, `explain`, `create-profile` | Nothing; the agent handles these without a skill. `form-auto-save`'s Lexxy gotcha moved to `rails-conventions`. |
+| `rails-conventions`, `routing-patterns` | `controller-patterns`, `polymorphic-parent-resources` |
+| `frontend-patterns` | `turbo-modals`, `dynamic-forms`, `optics-context` |
+| `dynamic-nested-attributes`, `form-auto-save`, `action-cable`, `stimulus-controllers`, `json-typed-attributes`, `explain`, `create-profile` | Nothing; the agent handles these without a skill. |
 
 ### Option 3: Install via skills.sh (community directory)
 
