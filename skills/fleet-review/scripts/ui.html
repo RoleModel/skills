@@ -102,6 +102,14 @@ aside h3{margin:0;font-size:13px;font-weight:600}
 .v-rejected{background:rgba(139,148,158,.15);color:var(--soft)}
 .v-unverifiable{background:rgba(210,153,34,.15);color:var(--amber)}
 .v-low_risk{background:var(--line);color:var(--muted)}
+.v-tidy{background:rgba(88,166,255,.15);color:#58A6FF}
+.v-behavior_note{background:rgba(163,113,247,.15);color:#A371F7}
+.sev-tidy{background:rgba(88,166,255,.15);color:#58A6FF}
+.sev-note{background:rgba(163,113,247,.15);color:#A371F7}
+.sev-raised{background:rgba(139,148,158,.15);color:var(--soft)}
+.ev{display:flex;flex-wrap:wrap;gap:8px}
+.ev a{display:block;max-width:100%}
+.ev img,.ev video{max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:6px}
 .yes{color:var(--green)}.no{color:var(--muted)}
 .empty{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
 .err{margin:0;font-size:13px;color:var(--red);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -163,14 +171,27 @@ function roleMeta(n) {
 
 function validatorMeta(n) {
   if (n.status === 'running') return `checking · ${elapsed(n)}`;
-  if (n.status === 'done' && n.counts) return `${n.counts.confirmed} ✓ · ${n.counts.rejected} ✗ · ${n.counts.unverifiable} ?`;
+  if (n.status === 'done' && n.counts) return `${n.counts.confirmed} ✓ · ${n.counts.rejected} ✗ · ${n.counts.unverifiable} ?${n.counts.tidy ? ` · ${n.counts.tidy} tidy` : ''}`;
   if (n.status === 'failed') return 'failed';
   if (n.status === 'skipped') return 'skipped';
   return 'queued';
 }
 
 function verdictLabel(verdict) {
-  return verdict === 'low_risk' ? 'low risk' : verdict;
+  return { low_risk: 'low risk', tidy: 'quick tidy', behavior_note: 'behavior note' }[verdict] || verdict;
+}
+
+function originText(origin) {
+  return (origin || []).map((o) => (o.uncommitted ? 'uncommitted' : o.preexisting ? `pre-existing ${o.sha.slice(0, 10)}` : o.pr ? `#${o.pr.number}` : o.sha.slice(0, 10)))
+    .filter((v, i, a) => a.indexOf(v) === i).join(', ');
+}
+
+function evidenceHtml(files) {
+  if (!files || !files.length) return '';
+  return `<div class="ev">${files.map((f) => {
+    const src = `/evidence?path=${encodeURIComponent(f)}`;
+    return /\.(webm|mp4|mov)$/i.test(f) ? `<video src="${src}" controls muted></video>` : `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(f.split('/').pop())}"></a>`;
+  }).join('')}</div>`;
 }
 
 function renderGraph() {
@@ -257,6 +278,7 @@ function renderHeader() {
   if (S.final) {
     stats.push(`<div class="stat"><b style="color:var(--green)">${S.final.confirmed_both.length + S.final.confirmed_one.length}</b><span>confirmed</span></div>`);
     stats.push(`<div class="stat"><b style="color:var(--amber)">${S.final.disagreements.length}</b><span>disagreements</span></div>`);
+    if ((S.final.tidy || []).length) stats.push(`<div class="stat"><b style="color:#58A6FF">${S.final.tidy.length}</b><span>quick tidies</span></div>`);
   } else {
     stats.push(`<div class="stat"><b>${findings}</b><span>findings so far</span></div>`);
   }
@@ -282,14 +304,18 @@ function renderHeader() {
   ].join('');
 }
 
-function findingCard(f, extra = '') {
-  return `<div class="card"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span><div class="body">
+function findingCard(f, extra = '', tag = null) {
+  const label = tag || f.severity;
+  const origin = originText(f.origin);
+  return `<div class="card"><span class="sev sev-${esc(label)}">${esc(label)}</span><div class="body">
     <span>${f.id ? `<span class="mono" style="color:var(--muted)">${esc(f.id)}</span> ` : ''}${esc(f.title)}</span>
     ${f.problem ? `<span class="sub">${esc(f.problem)}</span>` : ''}
     ${f.impact ? `<span class="sub">Why it matters: ${esc(f.impact)}</span>` : ''}
     ${f.evidence ? `<span class="sub">Evidence: ${esc(f.evidence)}</span>` : ''}
+    ${f.url ? `<span class="sub">Already raised: <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.url)}</a></span>` : ''}
     ${extra}
-    <span class="loc">${esc(f.location)}</span></div></div>`;
+    ${evidenceHtml(f.evidence_files)}
+    <span class="loc">${esc(f.location)}${origin ? ` · introduced in ${esc(origin)}` : ''}</span></div></div>`;
 }
 
 function renderInspector() {
@@ -344,14 +370,20 @@ function renderInspector() {
   }
   if (n.kind === 'validator' && n.results && n.results.length) {
     h += `<h3>Verdicts</h3>` + n.results.map((x) => `<div class="card"><span class="verdict v-${esc(x.verdict)}">${esc(verdictLabel(x.verdict))}</span><div class="body">
-      <span><span class="mono" style="color:var(--muted)">${esc(x.finding_ids.join(', '))}</span> ${esc(x.title)}</span><span class="sub">${esc(x.reason)}</span><span class="loc">${esc(x.location)}</span></div></div>`).join('');
+      <span><span class="mono" style="color:var(--muted)">${esc(x.finding_ids.join(', '))}</span> ${esc(x.title)}</span><span class="sub">${esc(x.reason)}</span>
+      ${x.already_raised ? `<span class="sub">Already raised: <a href="${esc(x.already_raised)}" target="_blank" rel="noopener">${esc(x.already_raised)}</a></span>` : ''}
+      ${evidenceHtml(x.evidence_files)}<span class="loc">${esc(x.location)}</span></div></div>`).join('');
   }
   if (n.id === 'final' && S.final) {
-    const sec = (title, color, items, both) => `<div class="bucket"><h4 style="color:${color}">${title} · ${items.length}</h4>${items.length ? items.map((it) => findingCard({ ...it, problem: it.summary }, both ? `<span class="sub">Astra: ${esc(it.astra)}</span><span class="sub">Sol: ${esc(it.sol)}</span>` : '')).join('') : '<p class="empty">None.</p>'}</div>`;
+    const sec = (title, color, items, both, tag = null, hideEmpty = false) => (hideEmpty && !(items || []).length) ? '' : `<div class="bucket"><h4 style="color:${color}">${title} · ${(items || []).length}</h4>${(items || []).length ? items.map((it) => findingCard({ ...it, problem: it.summary }, both ? `<span class="sub">Astra: ${esc(it.astra)}</span><span class="sub">Sol: ${esc(it.sol)}</span>` : '', tag)).join('') : '<p class="empty">None.</p>'}</div>`;
     h += sec('Confirmed by both', 'var(--green)', S.final.confirmed_both, false);
     h += sec('Confirmed by one', '#2EA0A0', S.final.confirmed_one, true);
     h += sec('Disagreements', 'var(--amber)', S.final.disagreements, true);
-    if (S.final.dropped && S.final.dropped.length) h += `<div class="bucket"><h4 style="color:var(--muted)">Not in the report · ${S.final.dropped.length}</h4>${S.final.dropped.map((d) => `<div class="card"><div class="body"><span>${esc(d.title)}</span><span class="sub">${esc(d.reason)}</span></div></div>`).join('')}</div>`;
+    h += sec('Behavior notes · not regressions', '#A371F7', S.final.behavior_notes, false, 'note', true);
+    h += sec('Quick tidies', '#58A6FF', S.final.tidy, false, 'tidy', true);
+    h += sec('Already raised on GitHub', 'var(--soft)', S.final.already_raised, false, 'raised', true);
+    if (S.final.dropped && S.final.dropped.length) h += `<div class="bucket"><h4 style="color:var(--muted)">Not in the report · ${S.final.dropped.length}</h4>${S.final.dropped.map((d) => `<div class="card"><div class="body"><span><span class="mono" style="color:var(--muted)">${esc((d.finding_ids || []).join(', '))}</span> ${esc(d.title)}</span><span class="sub">${esc(d.reason)}</span></div></div>`).join('')}</div>`;
+    if (S.accounting && S.accounting.length) h += `<div class="bucket"><h4 style="color:var(--muted)">Every finding · ${S.accounting.length}</h4>${S.accounting.map((a) => `<div class="card"><div class="body"><span><span class="mono" style="color:var(--muted)">${esc(a.id)}</span> ${esc(a.title)}</span><span class="sub">${esc(a.status)}${a.merged.length ? ` · merged with ${esc(a.merged.join(', '))}` : ''}${a.origin ? ` · ${esc(a.origin)}` : ''}</span></div></div>`).join('')}</div>`;
   }
   if (n.activity && n.activity.length) {
     h += `<div style="display:flex;flex-direction:column;gap:8px"><h3>Activity</h3><div class="log">${n.activity.slice().reverse().slice(0, 30).map((a) => `<div><time>${clock(a.t)}</time><span>${esc(a.text)}</span></div>`).join('')}</div></div>`;

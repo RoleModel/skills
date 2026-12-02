@@ -10,9 +10,9 @@ metadata:
 
 # Fleet review
 
-Core roles always run on Sonnet high. Opus selects conditional roles, including security, and chooses the lowest suitable reviewer tier for each. In order of increasing expected quality, the tiers are Terra high, Sonnet medium, Terra xhigh, and Sonnet high. Sonnet medium is the default when the tier is uncertain. Sol validates findings and filters low practical risks using likelihood and impact. Astra gives a second opinion on referrals, and Sonnet deduplicates the report. Start the runner, wait for it, and relay its report without editing the branch.
+Core roles always run on Sonnet high. Opus selects conditional roles, including security, and chooses the lowest suitable reviewer tier for each. In order of increasing expected quality, the tiers are Terra high, Sonnet medium, Terra xhigh, and Sonnet high. Sonnet medium is the default when the tier is uncertain. Sol validates findings and filters low practical risks using likelihood and impact. It keeps cheap, worthwhile fixes as quick tidies, separates behavior changes that aren't regressions, marks issues already raised in pull request comments, and captures screenshots or videos when it can show a visual or behavior problem. Astra gives a second opinion on referrals, and Sonnet deduplicates the report. Each finding names the commit or pull request that introduced it, and the report ends with one line for every finding. Start the runner, wait for it, and relay its report without editing the branch.
 
-The runner requires Node.js, Git, authenticated `claude` and `codex` CLIs with access to the configured models, and `longrun` for the dashboard session. Resolve `R` to the absolute path of [scripts/runner.mjs](scripts/runner.mjs) relative to this skill file. Run commands from the repository root. Set `R` in each shell that needs it.
+The runner requires Node.js, Git, authenticated `claude` and `codex` CLIs with access to the configured models, and `longrun` for the dashboard session. An authenticated `gh` CLI is optional: with it, findings name their pull request and Sol checks existing PR comments. Resolve `R` to the absolute path of [scripts/runner.mjs](scripts/runner.mjs) relative to this skill file. Run commands from the repository root. Set `R` in each shell that needs it.
 
 1. **Check the diff.** Run `node "$R" preflight`. If the user named a base, add `--base <ref>` to both `preflight` and `start`. Otherwise the runner detects the default branch. If preflight exits non-zero, relay its message and stop.
 
@@ -29,11 +29,12 @@ The runner requires Node.js, Git, authenticated `claude` and `codex` CLIs with a
 
 4. **Wait for it.** Use your harness's background command and wait tools if available. Otherwise call `node "$R" wait --timeout 45` and retry while it exits with code 2. The review usually takes 10 to 30 minutes.
 
-5. **Relay the report.** Share the report from `wait`, including any failure message and the live view URL. The dashboard stays up for two hours after the review finishes. `longrun down --name fleet-review` stops it sooner.
+5. **Relay the report.** Share the report from `wait` as printed, including its screenshot and video links, any failure message, and the live view URL. The dashboard stays up for two hours after the review finishes. `longrun down --name fleet-review` stops it sooner.
 
 ## Gotchas
 
 - The diff includes staged, unstaged, and eligible untracked files and is shared with both model providers. Check for secrets or files outside the review scope before starting.
+- Validators run with network access so they can reach a local app server and a headless browser for evidence. Screenshots and videos are saved in the run's `evidence` folder.
 - `wait` exit code 2 means the run is still in progress. The run's diff, prompts, raw output, and report are saved under the Git directory at the printed `Run dir` path.
 - When installing the skill, copy the entire folder so the runner can find its dashboard, roles, and prompts.
 
