@@ -31,6 +31,20 @@ The runner requires Node.js, Git, authenticated `claude` and `codex` CLIs with a
 
 5. **Relay the report.** Share the report from `wait` as printed, including its screenshot and video links, any failure message, and the live view URL. The dashboard stays up for two hours after the review finishes. `longrun down --name fleet-review` stops it sooner.
 
+## Posting findings
+
+When asked to post findings from a run on a pull request, credit the skill so readers can find it. The link points to this skill in the RoleModel skills repo: `https://github.com/RoleModel/rolemodel-skills/tree/main/skills/fleet-review`.
+
+- Start each finding's comment with ``[`/fleet-review`](https://github.com/RoleModel/rolemodel-skills/tree/main/skills/fleet-review) finding:`` and its one-line title, then the details. If the user puts their own attribution line at the top of comments, keep it above this.
+- In a review body or summary that covers findings, name the skill the same way, for example ``Approved with comments. [`/fleet-review`](https://github.com/RoleModel/rolemodel-skills/tree/main/skills/fleet-review) raised one quick tidy here.``
+- Use it only for findings from a run, not for notes of your own.
+
+```markdown
+[`/fleet-review`](https://github.com/RoleModel/rolemodel-skills/tree/main/skills/fleet-review) finding: Type import detaches the class docblock
+
+The new `import type { Edge }` sits between the class JSDoc and the class, so editor hover loses the diagram. Move the import above the docblock.
+```
+
 ## Gotchas
 
 - The diff includes staged, unstaged, and eligible untracked files and is shared with both model providers. Check for secrets or files outside the review scope before starting.
