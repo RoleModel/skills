@@ -8,7 +8,7 @@ description: >
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash
 metadata:
   author: rolemodel
-  version: "1.0"
+  version: "1.1"
   triggers: "scaffold docs, set up AGENTS.md, bootstrap agent docs, bootstrap docs structure, add conventions structure, point Copilot at a repo's conventions, port the docs setup from another repo, trim AGENTS.md, standardize agent instructions"
 ---
 
