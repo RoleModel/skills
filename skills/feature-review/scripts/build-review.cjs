@@ -12,6 +12,7 @@
  *   node build-review.cjs --stdin -o out.html           # read a diff from stdin
  *   node build-review.cjs <commit-ish> --groups g.json  # overview, reading guide, auto-reviews, suggestions
  *   node build-review.cjs <commit-ish> --serve [--port N]  # serve on localhost so Submit can post
+ *   node build-review.cjs ... --serve --app-url <url>      # checks with `open` show the app in a side pane (review-app.cjs)
  *   node build-review.cjs --pr <N> --event approve      # default verdict on the submit page
  *   node build-review.cjs --pr <N> --since last         # only what changed since your last review
  *   node build-review.cjs --pr <N> --since <sha>        # ...or since a commit; falls back to last if it is gone
@@ -36,7 +37,7 @@ const prMedia = require('./lib/pr-media.cjs');
 const events = require('./lib/events.cjs');
 
 const argv = process.argv.slice(2);
-const VALUED = ['-o', '--title', '--groups', '--pr', '--commit', '--port', '--event', '--since'];
+const VALUED = ['-o', '--title', '--groups', '--pr', '--commit', '--port', '--event', '--since', '--app-url'];
 const opt = (flag) => { const i = argv.indexOf(flag); return i === -1 ? null : argv[i + 1]; };
 const has = (flag) => argv.includes(flag);
 let target = argv.find((a, i) => !a.startsWith('-') && !VALUED.includes(argv[i - 1]));
@@ -488,6 +489,7 @@ if (groupsPath) {
     const checks = (ov.feature && ov.feature.checks) || [];
     checks.forEach((c, i) => { if (!(c && (typeof c === 'string' || c.text))) { console.error(`overview: check ${i + 1} has no text`); bad++; } });
     checks.forEach((c, i) => { if (c && typeof c === 'object' && c.kind && !['does', 'should'].includes(c.kind)) { console.error(`overview: check ${i + 1} kind must be "does" or "should"`); bad++; } });
+    checks.forEach((c, i) => { if (c && c.open && !String(c.open).startsWith('/')) { console.error(`overview: check ${i + 1} open must be a path starting with /`); bad++; } });
     checks.forEach((c) => { if (c && c.path && !byName.has(c.path)) { console.error(`overview: check names a file not in the diff: ${c.path}`); bad++; } });
     (ov.diagrams || []).forEach((d, i) => {
       for (const p of DIAG.problems(d, `diagram ${i + 1}${d && d.title ? ` "${d.title}"` : ''}`)) { console.error(`overview: ${p}`); bad++; }
@@ -590,7 +592,7 @@ const built = (url) => events.emit(pr, 'built', { url, path: path.resolve(out), 
   rereview: !!(since || lastReview), since_sha: since ? since.sha : null });
 if (events.noOpen()) console.error('open: skipped (FEATURE_REVIEW_NO_OPEN)');
 if (has('--serve')) {
-  require('./serve-review.cjs').serve(out, { port: +(opt('--port') || 4823), keepAlive: has('--keep-alive'), onListening: built });
+  require('./serve-review.cjs').serve(out, { port: +(opt('--port') || 4823), keepAlive: has('--keep-alive'), onListening: built, appUrl: opt('--app-url') || null });
 } else {
   built(null);
   console.log(out);

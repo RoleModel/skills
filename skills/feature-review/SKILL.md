@@ -57,6 +57,8 @@ node $S/build-review.cjs --pr <N> --since <sha>       # ...or since any commit (
 node $S/build-review.cjs --pr <N> --no-threads        # skip loading the PR's existing review threads
 node $S/build-review.cjs --pr <N> --no-description    # skip the PR description and its screenshots
 node $S/pr-media.cjs --pr <N>                         # download the description's screenshots, to reuse as visuals
+node $S/review-app.cjs --rev <sha> --name pr-<N> [--seed f.rb] [--as a@x,b@y]   # run the PR's app on a cloned DB (prints app: <url>)
+node $S/build-review.cjs --pr <N> --serve --app-url <url>        # checks with `open` show the app in a side pane
 node $S/build-review.cjs <ref> -o path.html --title "..." --event approve
 git diff ... | node $S/build-review.cjs --stdin -o path.html
 ```
@@ -273,6 +275,35 @@ A re-review stays on the delta:
   replying to each rather than repeating it.
 - **Review only the delta.** Recommendations and checks are about the new
   changes; earlier code comes in only where the new work depends on it.
+
+## Trying it in the app
+
+For a Rails app with Postgres 18, the Checks step can open the app beside the
+checks. Run `review-app.cjs` in the background: it checks the PR head out in a
+worktree under `tmp/review/`, clones the development database copy-on-write
+(`STRATEGY = FILE_COPY` with `file_copy_method = clone`), migrates it, runs
+your seed file, starts `bin/dev`, and prints `app: <url>` (a proxy that lets
+the page frame it). Write the seed as `tmp/review/<slug>.seed.rb` for
+`bin/rails runner`: the records the checks need, and nothing about real users.
+It signs the pane in by itself: pass `--as planner@x,client@y` for the users
+the checks need (default: the first user), and give a check `as` to open it as
+one of them. How to sign in is the project's own, in
+`.feature-review/login.rb`, a `bin/rails runner` script that reads `REVIEW_AS`
+(comma-separated emails) and prints `email<TAB>cookie name<TAB>value` per user.
+Without one the runner assumes Rails 8 authentication. When that fails, read
+how the app signs people in, write the script (for Devise with the cookie
+store: `jar.encrypted[session key] = { 'warden.user.user.key' =>
+User.serialize_into_session(user) }`), note it under an `## App` heading in
+`REVIEW.md`, and ask the user before committing either, so the next review
+reuses it. Give each check an `open`
+path (`"/plans"`), then build with `--serve
+--app-url <url>`. Each check with a path gets **Open in browser**. The clone
+fails if anything else is connected to the dev database: say so and ask the
+user to stop their dev server. Submitting the review stops the runner, which
+stops the app, drops the clone and removes the worktree; so does Ctrl-C on the
+runner. With `--keep-alive` the page stays up and so does the app: stop the
+runner yourself when the user is done. Skip all
+this when the app can't run, and say so.
 
 ## The page and submitting
 

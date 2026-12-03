@@ -1107,15 +1107,19 @@
   const DESC = readJSON('desc-src', null);
   function checksHtml(list) {
     return list.map((c) => {
-      const k = checkOf(c);
+      const k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
       return '<div class="chk ' + (k.s || '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
         '<button type="button" data-chk="ok" class="' + (k.s === 'ok' ? 'on' : '') + '">Looks right</button>' +
-        '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '">Concern</button></div>' +
+        '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '">Concern</button>' +
+'</div>' +
         (c.kind === 'should'
           ? '<div class="chktext"><span class="ktag should" title="Behaviour the change should have but doesn\'t yet">Should</span>'
           : '<div class="chktext"><span class="ktag does" title="Behaviour the change implements. Confirm it works and is wanted.">Does</span>') +
         '<span class="md">' + mdHtml(c.text) + '</span></div>' +
         (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
+        (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +
+          '" title="Open beside the checks"><span class="verb">Open </span>' + esc(c.open) + '</a>' +
+          (c.as ? '<span class="chkas">as ' + esc(c.as) + '</span>' : '') + '</div>' : '') +
         (c.path ? '<div class="chkfile">' + fileLink(c.path, '<code>' + esc(c.path) + '</code>') + '</div>' : '') +
         (k.s === 'concern' ? '<textarea class="chknote" placeholder="What is wrong? This goes into the review summary.">' + esc(k.note || '') + '</textarea>' : '') +
         '</div>';
@@ -1284,9 +1288,134 @@
   ovv.addEventListener('click', (e) => {
     const j = e.target.closest('[data-jump]');
     if (j) { e.preventDefault(); const el = $(j.dataset.jump); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - hdr.offsetHeight - 8); return; }
+    const o = e.target.closest('[data-open]');
+    if (o) {
+      e.preventDefault();
+      return openFromLink(o);
+    }
     const b = e.target.closest('[data-chk]');
-    if (b) onCheck(b, ovv);
+    if (b) { onCheck(b, ovv); syncPrompt(); }
   });
+  // The running app (review-app.cjs, --app-url) in a pane beside the checks.
+  // Pop-out mode shows the open check at the top, its question, how to check and verdict buttons, kept
+  // in step with its copy on the Checks step.
+  let appKid = null;
+  function syncPrompt() {
+    const box = document.querySelector('#apppane .appprompt');
+    if (!box) return;
+    const links = appLinks(), at = links.findIndex((l) => l.closest('.chk').dataset.k === appKid);
+    const nav = (links.length > 1 ? '<div class="appnav"><button type="button" data-appstep="-1"' + (at <= 0 ? ' disabled' : '') + '>Previous <kbd>k</kbd></button>' +
+      '<span>Check ' + (at + 1) + ' of ' + links.length + '</span><button type="button" data-appstep="1"' + (at >= links.length - 1 ? ' disabled' : '') + '>Next <kbd>j</kbd></button></div>' : '');
+    box.innerHTML = appKid ? checksHtml(checks.filter((c) => c.kid === appKid)) : nav;
+    // Under the verdict buttons, so Next is a short move from Looks right.
+    const btns = box.querySelector('.chkbtns');
+    if (btns && nav) btns.insertAdjacentHTML('beforeend', nav);
+    // The keys only work here, so only here do the buttons name them.
+    box.querySelectorAll('[data-chk]').forEach((b) => b.insertAdjacentHTML('beforeend', ' <kbd>' + (b.dataset.chk === 'ok' ? 'a' : 'i') + '</kbd>'));
+  }
+  // The checks that open a page, in the order the Checks step shows them.
+  const appLinks = () => [...ovv.querySelectorAll('.chk .chkopen')];
+  function stepApp(by) {
+    const links = appLinks(), at = links.findIndex((l) => l.closest('.chk').dataset.k === appKid);
+    if (links[at + by]) openFromLink(links[at + by]);
+  }
+  const appPopped = () => !!$('apppane') && document.body.classList.contains('app-pop') && document.body.classList.contains('overviewing');
+  function openFromLink(o) {
+    ovv.querySelectorAll('.chk.inpane').forEach((x) => x.classList.remove('inpane'));
+    o.closest('.chk').classList.add('inpane');
+    openApp(o.dataset.open, o.dataset.as, o.closest('.chk').dataset.k);
+  }
+  function syncOverviewCheck(kid) {
+    const el = ovv.querySelector('.chk[data-k="' + kid + '"]');
+    if (!el) return;
+    const inpane = el.classList.contains('inpane');
+    el.outerHTML = checksHtml(checks.filter((c) => c.kid === kid));
+    if (inpane) ovv.querySelector('.chk[data-k="' + kid + '"]').classList.add('inpane');
+  }
+  // Side by side on a wide window, popped out over the page on a narrow one, unless the reviewer chose.
+  function appMode() {
+    let m = null;
+    try { m = localStorage.getItem('review:appmode'); } catch (err) { /* default */ }
+    return m || (window.innerWidth < 1200 ? 'pop' : 'side');
+  }
+  function applyAppMode() {
+    const pop = appMode() === 'pop';
+    document.body.classList.toggle('app-pop', pop);
+    const t = document.querySelector('#apppane [data-app="mode"]');
+    if (t) t.textContent = pop ? 'Side by side' : 'Pop out';
+  }
+  window.addEventListener('resize', () => { if ($('apppane')) applyAppMode(); });
+  function openApp(where, as, kid) {
+    let pane = $('apppane');
+    if (!pane) {
+      pane = document.createElement('aside');
+      pane.id = 'apppane';
+      pane.innerHTML = '<div class="appprompt"></div><div class="appbar"><button type="button" class="appicon" data-app="reload" title="Reload" aria-label="Reload"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button><code class="apppath"></code><span class="sp"></span>' +
+        '<button type="button" data-app="mode"></button><a target="_blank" rel="noopener" class="btnlink" data-app="tab" title="This page, outside the review">Open in browser tab</a>' +
+        '<button type="button" class="appicon" data-app="close" title="Close (Esc)" aria-label="Close the app pane"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><iframe aria-label="The app under review"></iframe>' +
+        '<div class="appdrag" title="Drag to resize"></div>';
+      document.body.appendChild(pane);
+      // Drag the left edge to resize; the width is remembered in this browser.
+      const setW = (px) => document.body.style.setProperty('--appw', Math.min(Math.max(px, 320), window.innerWidth - 360) + 'px');
+      try { const w = +localStorage.getItem('review:appw'); if (w) setW(w); } catch (err) { /* default width */ }
+      pane.querySelector('.appdrag').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        document.body.classList.add('app-dragging');
+        const move = (ev) => setW(window.innerWidth - ev.clientX);
+        const up = () => {
+          document.body.classList.remove('app-dragging');
+          window.removeEventListener('pointermove', move);
+          try { localStorage.setItem('review:appw', parseInt(getComputedStyle(pane).width, 10)); } catch (err) { /* not kept */ }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up, { once: true });
+      });
+      const frame = pane.querySelector('iframe');
+      // The proxy is another origin, so the frame reports its location and takes reloads by postMessage.
+      const appOrigin = new URL(SERVER.appUrl).origin;
+      window.addEventListener('message', (e) => {
+        if (e.origin !== appOrigin || e.source !== frame.contentWindow || !e.data || !e.data.reviewApp) return;
+        const u = new URL(e.data.reviewApp);
+        if (u.origin !== appOrigin) return;
+        pane.querySelector('.apppath').textContent = u.pathname + u.search;
+        pane.querySelector('[data-app="tab"]').href = u.href;
+      });
+      pane.addEventListener('input', (e) => { onCheckNote(e); if (e.target.classList.contains('chknote')) syncOverviewCheck(e.target.closest('.chk').dataset.k); });
+      ovv.addEventListener('input', (e) => { if (e.target.classList.contains('chknote')) syncPrompt(); });
+      pane.addEventListener('click', (e) => {
+        const st = e.target.closest('.appnav [data-appstep]');
+        if (st) { stepApp(+st.dataset.appstep); return; }
+        const b = e.target.closest('.appprompt [data-chk]');
+        if (b) {
+          const kid = b.closest('.chk').dataset.k;
+          onCheck(b, pane);
+          syncOverviewCheck(kid);
+          // onCheck redraws the bare check; rebuild the prompt so its navigation and keys come back.
+          syncPrompt();
+          const ta = pane.querySelector('.appprompt .chknote');
+          if (ta && (state.checks[kid] || {}).s === 'concern') ta.focus();
+          return;
+        }
+        const a = e.target.closest('[data-app]');
+        if (!a) return;
+        if (a.dataset.app === 'mode') {
+          try { localStorage.setItem('review:appmode', appMode() === 'pop' ? 'side' : 'pop'); } catch (err) { /* this time only */ }
+          applyAppMode();
+        }
+        if (a.dataset.app === 'reload') frame.contentWindow.postMessage('review:reload', appOrigin);
+        if (a.dataset.app === 'close') { document.querySelectorAll('.chk.inpane').forEach((x) => x.classList.remove('inpane')); pane.remove(); document.body.classList.remove('app-open', 'app-pop'); appKid = null; }
+      });
+    }
+    const base = SERVER.appUrl.replace(/\/$/, ''), url = base + where;
+    // Through the runner's sign-in route, as the check's user (or its default one).
+    pane.querySelector('iframe').src = base + '/__review/login?next=' + encodeURIComponent(where) + (as ? '&as=' + encodeURIComponent(as) : '');
+    pane.querySelector('[data-app="tab"]').href = url;
+    pane.querySelector('.apppath').textContent = where + (as ? '  as ' + as : '');
+    appKid = kid || null;
+    syncPrompt();
+    applyAppMode();
+    document.body.classList.add('app-open');
+  }
   ovv.addEventListener('input', onCheckNote);
 
   // --- recommendations: the code step's default mode -------------------------
@@ -2326,7 +2455,7 @@
   // --- keyboard -------------------------------------------------------------
   const KEYS = [['v', 'Toggle Viewed on the current file'], ['x', 'Collapse or expand the current file'],
     ['n / p', 'Next / previous comment or thread'], ['/', 'Filter files'], ['s', 'Split or unified view'],
-    ['w', 'Show or hide whitespace changes'], ['a / i', 'Add or ignore the recommendation in view'], ['j / k', 'Next / previous, through every step and each recommendation (also → / ←); files in Code'], ['c', 'Open the code, or go back to where you were'], ['1 – ' + STEPS.length, STEPS.map((x) => x.label).join(', ')], ['← / →', 'Previous / next image or diagram, when one is open'], ['?', 'This help'], ['Esc', 'Close this help']];
+    ['w', 'Show or hide whitespace changes'], ['a / i', 'Add or ignore the recommendation in view'], ['j / k', 'Next / previous, through every step and each recommendation (also → / ←); files in Code'], ['c', 'Open the code, or go back to where you were'], ['1 – ' + STEPS.length, STEPS.map((x) => x.label).join(', ')], ['← / →', 'Previous / next image or diagram, when one is open'], ['a / i', 'In the popped-out app: Looks right (and on to the next check) or Concern'], ['j / k', 'In the popped-out app: next / previous check'], ['?', 'This help'], ['Esc', 'Close this help']];
   const help = document.createElement('div');
   help.id = 'keyhelp'; help.className = 'hidden';
   help.innerHTML = '<div class="kbox"><h3>Keyboard shortcuts</h3><table>' +
@@ -2368,9 +2497,29 @@
       return;
     }
     if (e.key === '?') { toggleKeys(); e.preventDefault(); return; }
-    if (e.key === 'Escape') { toggleKeys(false); lightbox.className = 'hidden'; return; }
+    if (e.key === 'Escape') {
+      // Help and the lightbox sit on top, so they close first; then the popped-out app.
+      if (!help.classList.contains('hidden') || !lightbox.classList.contains('hidden')) { toggleKeys(false); lightbox.className = 'hidden'; }
+      else if (appPopped()) $('apppane').querySelector('[data-app="close"]').click();
+      return;
+    }
     if (!lightbox.classList.contains('hidden') && gallery.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       showItem(gi + (e.key === 'ArrowRight' ? 1 : -1)); e.preventDefault(); return;
+    }
+    // The popped-out app: verdicts and stepping through the checks, as in Recommendations.
+    if (appPopped() && appKid) {
+      const k = e.key, pane = $('apppane');
+      if (k === 'j' || k === 'ArrowRight') stepApp(1);
+      else if (k === 'k' || k === 'ArrowLeft') stepApp(-1);
+      else if (k === 'a' || k === 'y' || k === 'i' || k === 'n') {
+        const ok = k === 'a' || k === 'y', b = pane.querySelector('.appprompt [data-chk="' + (ok ? 'ok' : 'concern') + '"]');
+        const on = (state.checks[appKid] || {}).s === (ok ? 'ok' : 'concern');
+        if (b && !on) b.click();
+        if (ok) stepApp(1);
+      } else return; // Tab, Enter, Space and the rest keep working inside the pane.
+      // No step or code shortcuts reach the page behind the pop-out.
+      e.preventDefault();
+      return;
     }
     if (/^[1-9]$/.test(e.key) && STEPS[+e.key - 1]) { goStep(STEPS[+e.key - 1].id); e.preventDefault(); return; }
     const k = e.key, view = document.body.dataset.view;

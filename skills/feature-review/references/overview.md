@@ -114,6 +114,9 @@ about: an empty section is better than filler.
   one, edit it in the other"). Leave out `path`: the file behind a check is a
   code detail, and the recommendations link to it. The reviewer marks each **Looks right** or **Concern**;
   concerns and their notes are added to the review summary when it is posted.
+  With the app running (`review-app.cjs`, SKILL.md), give a check `open`, the
+  app path to try it on (`"/plans"`), and `as`, the email of the `--as` user to
+  try it as; the check then opens that page beside it, already signed in.
 
   Write checks you actually have reason to raise. Follow the user's
   suggested-comments preference here too: no hypotheticals if they asked for

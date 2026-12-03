@@ -24,7 +24,9 @@ The page is typeset, not boxed. Keep to these when changing it:
   recommendation's kind colours its top rule and label (bugs and risks red,
   questions blue, design and tests amber) until it is decided. Labels are
   sentence case in the sans, never uppercase with tracking. Words, not icons:
-  no check marks, crosses or arrows in button labels.
+  no check marks, crosses or arrows in button labels. The exceptions are browser
+  controls people already know as icons: settings, and the app pane's reload
+  and close, each with a title and an `aria-label`.
 - **Run-in paragraphs** for a recommendation's parts ("Problem. ..."), numerals
   hung in the margin for the feature-overview steps, and Ignore and Add at
   the foot of each recommendation.
