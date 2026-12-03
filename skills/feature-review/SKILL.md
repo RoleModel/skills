@@ -299,7 +299,10 @@ reuses it. Give each check an `open`
 path (`"/plans"`), then build with `--serve
 --app-url <url>`. Each check with a path gets **Open in browser**. The clone
 fails if anything else is connected to the dev database: say so and ask the
-user to stop their dev server. Stopping the runner drops the clone. Skip all
+user to stop their dev server. Submitting the review stops the runner, which
+stops the app, drops the clone and removes the worktree; so does Ctrl-C on the
+runner. With `--keep-alive` the page stays up and so does the app: stop the
+runner yourself when the user is done. Skip all
 this when the app can't run, and say so.
 
 ## The page and submitting

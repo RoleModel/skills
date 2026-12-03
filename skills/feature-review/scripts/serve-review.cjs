@@ -46,6 +46,13 @@ function logQuietly(review) {
   catch (e) { console.error(`decisions: not logged (${e.message})`); }
 }
 
+// Tells review-app.cjs to stop its app, drop its database and remove its worktree. Never holds up the exit.
+function stopApp(appUrl) {
+  if (!appUrl) return Promise.resolve();
+  return fetch(appUrl.replace(/\/$/, '') + '/__review/stop', { method: 'POST', headers: { 'X-Review-Stop': '1' }, signal: AbortSignal.timeout(3000) })
+    .then(() => console.log('app: stopped'), (e) => console.error(`app: could not stop (${e.message})`));
+}
+
 function serve(htmlPath, { port = 4823, keepAlive = false, onListening = null, appUrl = null } = {}) {
   const token = crypto.randomBytes(16).toString('hex');
   const outDir = path.dirname(path.resolve(htmlPath));
@@ -125,7 +132,8 @@ function serve(htmlPath, { port = 4823, keepAlive = false, onListening = null, a
         events.emit(pr, 'submitted', { review_url: result.url, commit_id: result.payload ? result.payload.commit_id : review.commit_id || null });
         result.notes.forEach((n) => console.log(`note: ${n}`));
         send(res, 200, result);
-        if (!keepAlive) setTimeout(() => process.exit(0), 300);
+        // The review is done: stop the app it was tried in (review-app.cjs), unless the page is kept up.
+        if (!keepAlive) stopApp(appUrl).finally(() => setTimeout(() => process.exit(0), 300));
         return;
       }
       return send(res, 404, { error: 'unknown action' });

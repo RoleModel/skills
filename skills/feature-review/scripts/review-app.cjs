@@ -28,7 +28,8 @@
  *    the pane opens each check already signed in, as the check's `as` user.
  *
  * Prints `app: <proxy url>` once the app answers; pass that to build-review
- * as --app-url. Ctrl-C stops the app and drops the clone.
+ * as --app-url. Ctrl-C, or the review server once the review is submitted
+ * (POST /__review/stop), stops the app, drops the clone and removes the worktree.
  */
 const fs = require('fs');
 const path = require('path');
@@ -69,6 +70,13 @@ const unframe = (headers) => {
 };
 const proxy = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+  // The review server calls this once the review is submitted. The custom header needs a CORS preflight,
+  // which this proxy never answers, so no other page in the browser can send it.
+  if (u.pathname === '/__review/stop' && req.method === 'POST' && req.headers['x-review-stop'] === '1') {
+    res.writeHead(204);
+    res.end();
+    return setTimeout(() => process.kill(process.pid, 'SIGTERM'), 50);
+  }
   if (u.pathname === '/__review/login') {
     if (!sessions.size && !signInFailed) return waiting(res);
     const next = (u.searchParams.get('next') || '/').replace(/^(?!\/)/, '/');
@@ -179,7 +187,15 @@ try {
 
 // 4. The app, and a proxy that lets the review page frame it.
 const app = spawn(...inApp('bin/dev', []), { cwd: dir, env, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
-const stop = () => { try { process.kill(-app.pid, 'SIGTERM'); } catch (e) { /* gone */ } dropClone(); process.exit(0); };
+// Stopping (Ctrl-C, or the review server once the review is submitted) leaves nothing behind: the app,
+// its database clone and the worktree all go.
+const stop = () => {
+  step('stopping: the app, its database and the worktree');
+  try { process.kill(-app.pid, 'SIGTERM'); } catch (e) { /* gone */ }
+  dropClone();
+  try { execFileSync('git', ['worktree', 'remove', '--force', dir], { cwd: root, stdio: 'ignore' }); } catch (e) { /* best effort */ }
+  process.exit(0);
+};
 ['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((s) => process.once(s, stop));
 app.on('exit', (code) => { console.error(`app: bin/dev exited (${code})`); dropClone(); process.exit(1); });
 
