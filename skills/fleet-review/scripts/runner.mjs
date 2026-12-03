@@ -2,7 +2,7 @@
 // Fleet review runner: runs the review pipeline deterministically and serves a live view.
 //
 //   node runner.mjs preflight [--base <ref>]   check there is a diff to review; prints branch, base, size
-//   node runner.mjs start [--base <ref>]       run the pipeline and serve the live view (run it via longrun)
+//   node runner.mjs start [--base <ref>]       run the pipeline and serve the live view
 //   node runner.mjs wait [--timeout <sec>]     block until the latest run in this repo finishes, print the report
 //   node runner.mjs status                     print the latest run's phase and URL
 //
@@ -42,7 +42,7 @@ const PORTS = Array.from({ length: 20 }, (_, i) => 4517 + i);
 const ACTIVITY_CAP = 60;
 const SEVERITY_ORDER = { high: 0, med: 1, low: 2 };
 // Sol can settle a finding without a second opinion: drop it, keep it as a quick tidy, or keep it
-// as a behavior note (the behavior changed, but the base already failed or never reached it).
+// as a behavior note (the behavior changed without introducing a meaningful regression).
 const SOL_ONLY_VERDICTS = ['low_risk', 'tidy', 'behavior_note'];
 const EVIDENCE_EXTENSIONS = /\.(png|jpe?g|gif|webp|webm|mp4|mov)$/i;
 
@@ -58,6 +58,20 @@ function git(args, opts = {}) {
 
 function gitOk(args) {
   try { git(args); return true; } catch { return false; }
+}
+
+function requireProviderClis() {
+  const directories = (process.env.PATH ?? '').split(path.delimiter);
+  const missing = ['claude', 'codex'].filter((cli) => !directories.some((dir) => {
+    const candidate = path.join(dir, cli);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return fs.statSync(candidate).isFile();
+    } catch {
+      return false;
+    }
+  }));
+  if (missing.length) throw new Error(`Missing required CLI on PATH: ${missing.join(', ')}. Fleet Review requires claude and codex.`);
 }
 
 function fill(template, vars) {
@@ -132,7 +146,7 @@ function gh(args) {
 // ---- where each finding came from ------------------------------------------------------------
 function parseLocations(location) {
   const out = [];
-  for (const m of String(location || '').matchAll(/([\w@./[\]-]+\.\w+):(\d+)/g)) out.push({ file: m[1], line: Number(m[2]) });
+  for (const m of String(location || '').matchAll(/([\w@./[\]-]+):(\d+)/g)) out.push({ file: m[1], line: Number(m[2]) });
   return out;
 }
 
@@ -221,8 +235,13 @@ function collectPrComments(attributor, prNumbers) {
   } catch {}
   if (!prNumbers.size) return { comments: [], note: 'No pull requests found for this diff, so no existing comments were checked.' };
   const [owner, name] = attributor.nameWithOwner.split('/');
-  const isBot = (a) => !a || a.__typename === 'Bot' || /\[bot\]$/.test(a.login || '');
   const clip = (s) => (s.length > 1500 ? s.slice(0, 1497) + '…' : s);
+  const commentDetails = (c) => ({
+    author: c.author?.login ?? null,
+    automated: c.author?.__typename === 'Bot' || /\[bot\]$/.test(c.author?.login ?? ''),
+    url: c.url,
+    body: clip(c.body),
+  });
   const comments = [];
   const failed = [];
   for (const number of [...prNumbers].sort((a, b) => a - b).slice(0, 30)) {
@@ -230,12 +249,12 @@ function collectPrComments(attributor, prNumbers) {
       const pr = JSON.parse(gh(['api', 'graphql', '-f', `query=${PR_COMMENTS_QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`])).data.repository.pullRequest;
       for (const t of pr.reviewThreads.nodes) {
         t.comments.nodes.forEach((c, i) => {
-          if (isBot(c.author) || !c.body.trim()) return;
-          comments.push({ pr: number, kind: i ? 'thread reply' : 'review thread', resolved: t.isResolved, author: c.author.login, path: c.path, line: c.line ?? c.originalLine, url: c.url, body: clip(c.body) });
+          if (!c.body.trim()) return;
+          comments.push({ pr: number, kind: i ? 'thread reply' : 'review thread', resolved: t.isResolved, path: c.path, line: c.line ?? c.originalLine, ...commentDetails(c) });
         });
       }
-      for (const r of pr.reviews.nodes) if (!isBot(r.author) && r.body.trim()) comments.push({ pr: number, kind: 'review', author: r.author.login, url: r.url, body: clip(r.body) });
-      for (const c of pr.comments.nodes) if (!isBot(c.author) && c.body.trim()) comments.push({ pr: number, kind: 'comment', author: c.author.login, url: c.url, body: clip(c.body) });
+      for (const r of pr.reviews.nodes) if (r.body.trim()) comments.push({ pr: number, kind: 'review', ...commentDetails(r) });
+      for (const c of pr.comments.nodes) if (c.body.trim()) comments.push({ pr: number, kind: 'comment', ...commentDetails(c) });
     } catch { failed.push(`#${number}`); }
   }
   const prs = [...prNumbers].sort((a, b) => a - b).map((n) => `#${n}`).join(', ');
@@ -388,6 +407,13 @@ function save(now = false) {
 function startServer() {
   const uiPath = path.join(SCRIPT_DIR, 'ui.html');
   const server = http.createServer((req, res) => {
+    const port = server.address().port;
+    const host = (req.headers.host || '').toLowerCase();
+    if (host !== `localhost:${port}` && host !== `127.0.0.1:${port}`) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
     const url = (req.url || '/').split('?')[0];
     if (url === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -414,12 +440,19 @@ function startServer() {
   });
   setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 15_000).unref();
   return new Promise((resolve, reject) => {
-    const tryPort = (i) => {
-      if (i >= PORTS.length) return reject(new Error('No free port for the live view'));
-      server.once('error', (e) => (e.code === 'EADDRINUSE' ? tryPort(i + 1) : reject(e)));
-      server.listen(PORTS[i], '127.0.0.1', () => resolve(PORTS[i]));
+    let i = 0;
+    const onError = (error) => {
+      if (error.code !== 'EADDRINUSE') return reject(error);
+      i++;
+      if (i === PORTS.length) return reject(new Error('No free port for the live view'));
+      server.listen(PORTS[i], '127.0.0.1');
     };
-    tryPort(0);
+    server.on('error', onError);
+    server.once('listening', () => {
+      server.off('error', onError);
+      resolve(server.address().port);
+    });
+    server.listen(PORTS[i], '127.0.0.1');
   });
 }
 
@@ -806,6 +839,10 @@ async function pipeline(roles) {
   if (!findings.length) {
     for (const id of ['astra', 'sol', 'final']) state.nodes[id].status = 'skipped';
     state.final = emptyFinal();
+    if (!selected.some((role) => state.nodes[role.id].status === 'done')) {
+      state.run.error = 'No reviewer completed successfully.';
+      return finish(renderReport(state.final, [state.run.error, roleNote].filter(Boolean).join(' ')), 'failed');
+    }
     return finish(renderReport(state.final, ['No reviewer reported any findings.', roleNote].filter(Boolean).join(' ')));
   }
 
@@ -902,6 +939,7 @@ async function start() {
     console.error(`No changes between HEAD and ${d.base}. Nothing to review.`);
     process.exit(1);
   }
+  requireProviderClis();
   const id = new Date().toISOString().replace(/[:.]/g, '-');
   runDir = path.join(d.gitDir, 'fleet-review', id);
   fs.mkdirSync(path.join(runDir, 'agents'), { recursive: true });
@@ -999,6 +1037,7 @@ function preflight() {
     console.log(`No changes between HEAD and ${d.base}. Nothing to review.`);
     process.exit(1);
   }
+  requireProviderClis();
   console.log(`Branch: ${d.branch}\nBase: ${d.base} (merge base ${d.mergeBase.slice(0, 12)})\nDiff: ${d.files} file${d.files === 1 ? '' : 's'}, +${d.insertions} -${d.deletions}${d.untracked ? ` (includes ${d.untracked} untracked)` : ''}`);
 }
 

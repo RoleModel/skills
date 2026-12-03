@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px}
 .mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-.wrap{max-width:1640px;margin:0 auto;padding:24px 24px 48px;display:flex;flex-direction:column;gap:20px}
+.wrap{max-width:1760px;margin:0 auto;padding:24px 24px 48px;display:flex;flex-direction:column;gap:20px}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
 h1{margin:0;font-size:20px;font-weight:600}
 .chip{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:3px 8px}
@@ -34,8 +34,11 @@ h1{margin:0;font-size:20px;font-weight:600}
 .stages .running{color:var(--green)}
 .stages .failed .bar{background:var(--red)}
 @keyframes sweep{from{background-position:100% 0}to{background-position:-100% 0}}
-.main{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
-.graphbox{flex:999 1 900px;min-width:0;border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:20px}
+.main.report-view{grid-template-columns:minmax(0,1fr)}
+.report-view .graphbox{display:none}
+.view-toggle{align-self:flex-end;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer}
+.graphbox{min-width:0;border:1px solid var(--line);border-radius:12px;overflow-x:auto}
 .graph{position:relative;width:1268px;margin:0 auto}
 .graph svg{position:absolute;left:24px;top:52px;overflow:visible}
 .colhead,.glabel{position:absolute;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
@@ -44,8 +47,9 @@ h1{margin:0;font-size:20px;font-weight:600}
 .ln.s{stroke:#30363D;stroke-dasharray:4 5}
 .ln.p{stroke:#484F58;stroke-dasharray:4 5}
 .ln.f{stroke:#F85149;stroke-dasharray:4 5;opacity:.7}
-.ln.r{stroke:var(--green);stroke-dasharray:7 6;animation:flow .7s linear infinite;filter:drop-shadow(0 0 3px rgba(63,185,80,.55))}
-@keyframes flow{to{stroke-dashoffset:-13}}
+.ln.r{stroke:var(--green);animation:flow 2s ease-in-out infinite alternate}
+@keyframes flow{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ln.r{animation:none}}
 @keyframes glow{0%,100%{box-shadow:0 0 6px rgba(63,185,80,.25)}50%{box-shadow:0 0 22px rgba(63,185,80,.6)}}
 .node{position:absolute;margin:0;font:inherit;color:var(--text);text-align:left;cursor:pointer;background:var(--panel);border:1px solid var(--border)}
 .node:hover{background:#1C232C}
@@ -53,7 +57,7 @@ h1{margin:0;font-size:20px;font-weight:600}
 .node.sel{outline:2px solid var(--blue);outline-offset:3px}
 .big{border-radius:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 14px}
 .big .t{font-weight:600}
-.big .t small{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;font-weight:400;color:var(--muted)}
+.big .t small{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
 .big .m{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .big .pbar{display:block;height:4px;border-radius:2px;background:var(--line)}
 .st-running .pbar{background:linear-gradient(90deg,var(--line) 0,var(--green) 40%,var(--line) 80%);background-size:200% 100%;animation:sweep 1.6s linear infinite}
@@ -81,7 +85,8 @@ h1{margin:0;font-size:20px;font-weight:600}
 .big.st-pending{border-style:dashed;background:var(--bg)}
 .hub{position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid #545D68;background:var(--bg)}
 .hub.on{border:0;background:var(--green);box-shadow:0 0 10px rgba(63,185,80,.8)}
-aside{flex:1 1 360px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px;max-height:calc(100vh - 48px);overflow:auto;position:sticky;top:24px}
+aside{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere}
+.report-view aside{padding:clamp(16px,3vw,40px)}
 aside h2{margin:0;font-size:20px;font-weight:600}
 aside h3{margin:0;font-size:13px;font-weight:600}
 .eyebrow{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
@@ -91,6 +96,7 @@ aside h3{margin:0;font-size:13px;font-weight:600}
 .box .k{font-size:12px;color:var(--muted)}
 .card{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
 .card .body{display:flex;flex-direction:column;gap:4px;min-width:0;line-height:1.45}
+.report-view .card .body{flex:1}
 .card .loc{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .card .sub{font-size:12px;color:var(--soft)}
 .sev{display:inline-block;flex:none;width:44px;text-align:center;padding:2px 0;border-radius:4px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -110,6 +116,8 @@ aside h3{margin:0;font-size:13px;font-weight:600}
 .ev{display:flex;flex-wrap:wrap;gap:8px}
 .ev a{display:block;max-width:100%}
 .ev img,.ev video{max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:6px}
+.report-view .ev{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.report-view .ev img,.report-view .ev video{display:block;max-height:min(65vh,560px)}
 .yes{color:var(--green)}.no{color:var(--muted)}
 .empty{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
 .err{margin:0;font-size:13px;color:var(--red);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -119,7 +127,8 @@ aside h3{margin:0;font-size:13px;font-weight:600}
 .log span{color:var(--soft);overflow-wrap:anywhere}
 .bucket{display:flex;flex-direction:column;gap:8px}
 .bucket h4{margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-@media (max-width:700px){.wrap{padding:16px}aside{position:static;max-height:none}}
+@media (max-width:1460px){.main{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){.wrap{padding:16px}}
 </style>
 </head>
 <body>
@@ -132,9 +141,10 @@ aside h3{margin:0;font-size:13px;font-weight:600}
     <div class="stats" id="stats"></div>
   </header>
   <ol class="stages" id="stages" aria-label="Stages"></ol>
-  <div class="main">
-    <section class="graphbox" aria-label="Pipeline graph"><div class="graph" id="graph"></div></section>
-    <aside id="inspector" aria-label="Selected agent"></aside>
+  <button type="button" class="view-toggle" id="view-toggle" hidden>Show report</button>
+  <div class="main" id="main">
+    <section class="graphbox" id="graphbox" aria-label="Pipeline graph"><div class="graph" id="graph"></div></section>
+    <aside id="inspector" aria-label="Selected agent" tabindex="-1"></aside>
   </div>
 </div>
 <script>
@@ -143,6 +153,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let S = null;
 let selected = null;
 let userPicked = false;
+let inspectorNode = null;
+let inspectorHtml = '';
+const GRAPH_WIDTH = 1268;
 
 function dur(ms) {
   if (ms == null || ms < 0) return '';
@@ -222,9 +235,9 @@ function renderGraph() {
     p += curve(750, y, 800, mid, outEdge(n.status));
   });
   p += curve(800, mid, 850, valA, inEdge(N.sol.status));
-  p += curve(935, valA + 32, 935, valB - 32, inEdge(N.astra.status));
-  p += curve(1020, valA, 1070, mid, outEdge(N.sol.status));
-  p += curve(1020, valB, 1070, mid, outEdge(N.astra.status));
+  p += curve(942, valA + 32, 942, valB - 32, inEdge(N.astra.status));
+  p += curve(1034, valA, 1070, mid, outEdge(N.sol.status));
+  p += curve(1034, valB, 1070, mid, outEdge(N.astra.status));
 
   const sel = (id) => (id === selected ? ' sel' : '');
   const big = (id, x, y, w, h, title, sub, bar) => {
@@ -237,8 +250,10 @@ function renderGraph() {
   const triSub = (n) => (n.status === 'running' ? `reading · ${elapsed(n)}` : n.summary || (n.status === 'pending' ? 'queued' : n.status));
   const r = S.run;
 
-  $('graph').style.height = `${H + 52 + 24}px`;
-  $('graph').innerHTML = `
+  const graph = $('graph');
+  const focusedId = graph.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  graph.style.height = `${H + 52 + 24}px`;
+  graph.innerHTML = `
     <div class="colhead" style="left:24px;top:20px">Diff</div>
     <div class="colhead" style="left:234px;top:20px">Triage</div>
     <div class="colhead" style="left:494px;top:20px">Role reviewers</div>
@@ -253,10 +268,11 @@ function renderGraph() {
     <div class="glabel" style="left:${470 + 24}px;top:${condLabel - 2 + 52}px">Conditional · picked by triage</div>
     <div style="position:absolute;left:${470 + 24}px;top:${condTop + 52}px;width:280px;display:flex;flex-direction:column;gap:8px">${cond.map(roleBtn).join('')}</div>
     <div class="hub${reviewersDone ? ' on' : ''}" style="left:${794 + 24}px;top:${mid - 6 + 52}px"></div>
-    ${big('sol', 850, valA - 32, 170, 64, `Sol 6.2 <small>primary</small>`, validatorMeta(N.sol), true)}
-    ${big('astra', 850, valB - 32, 170, 64, `Astra 6 <small>second opinion</small>`, validatorMeta(N.astra), true)}
+    ${big('sol', 850, valA - 32, 184, 64, `Sol 6.2 <small>primary</small>`, validatorMeta(N.sol), true)}
+    ${big('astra', 850, valB - 32, 184, 64, `Astra 6 <small>second opinion</small>`, validatorMeta(N.astra), true)}
     ${big('final', 1070, mid - 28, 150, 56, N.final.status === 'done' ? 'Report ready' : 'Sonnet 5.5', N.final.status === 'running' ? `deduping · ${elapsed(N.final)}` : N.final.status === 'done' ? 'click to read' : N.final.status === 'pending' ? 'dedupe · queued' : N.final.status)}
   `;
+  if (focusedId) graph.querySelector(`[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
 
 function renderHeader() {
@@ -320,7 +336,6 @@ function findingCard(f, extra = '', tag = null) {
 
 function renderInspector() {
   const aside = $('inspector');
-  const scroll = aside.scrollTop;
   const N = S.nodes;
   const n = N[selected] || N.diff;
   const r = S.run;
@@ -390,12 +405,28 @@ function renderInspector() {
   } else if (n.status === 'running') {
     h += '<p class="empty">Starting up…</p>';
   }
-  aside.innerHTML = h;
-  aside.scrollTop = scroll;
+  if (inspectorNode === n.id && inspectorHtml === h) return;
+  const content = document.createElement('template');
+  content.innerHTML = h;
+  if (inspectorNode === n.id) {
+    const videos = new Map();
+    for (const video of aside.querySelectorAll('video[src]')) {
+      const src = video.getAttribute('src');
+      if (!videos.has(src)) videos.set(src, []);
+      videos.get(src).push(video);
+    }
+    for (const placeholder of content.content.querySelectorAll('video[src]')) {
+      const video = videos.get(placeholder.getAttribute('src'))?.shift();
+      if (video) placeholder.replaceWith(video);
+    }
+  }
+  aside.replaceChildren(content.content);
+  inspectorNode = n.id;
+  inspectorHtml = h;
 }
 
 function autoSelect() {
-  if (userPicked) return;
+  if (userPicked || $('graph').contains(document.activeElement)) return;
   const N = S.nodes;
   if (N.final.status === 'done' || (S.run.phase === 'done' && S.final)) { selected = 'final'; return; }
   const running = [...S.roles.core, ...S.roles.conditional, 'triage', 'astra', 'sol', 'final'].find((id) => N[id].status === 'running');
@@ -406,7 +437,13 @@ function render() {
   if (!S) return;
   autoSelect();
   renderHeader();
-  renderGraph();
+  const hasReport = ['done', 'failed'].includes(S.run.phase) && !!S.final;
+  const reportView = hasReport && selected === 'final';
+  $('main').classList.toggle('report-view', reportView);
+  const toggle = $('view-toggle');
+  toggle.hidden = !hasReport;
+  toggle.textContent = reportView ? 'Show pipeline' : 'Show report';
+  if (!reportView) renderGraph();
   renderInspector();
   document.title = `Fleet review · ${$('phase').textContent}`;
 }
@@ -417,7 +454,19 @@ $('graph').addEventListener('click', (e) => {
   selected = b.dataset.id;
   userPicked = true;
   render();
+  if ($('main').classList.contains('report-view')) $('inspector').focus();
 });
+
+$('view-toggle').addEventListener('click', () => {
+  selected = $('main').classList.contains('report-view') ? 'diff' : 'final';
+  userPicked = true;
+  render();
+});
+
+new ResizeObserver(() => {
+  const width = $('graphbox').clientWidth;
+  if (width) $('graph').style.zoom = Math.max(.8, Math.min(1, width / GRAPH_WIDTH));
+}).observe($('graphbox'));
 
 function connect() {
   const es = new EventSource('/events');
