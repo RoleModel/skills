@@ -7,6 +7,9 @@
  * Usage:
  *   node serve-review.cjs tmp/review/ABC-123.html [--port 4823] [--keep-alive]
  *
+ * --app-url <url>: the running app (review-app.cjs), which the Checks step opens
+ * in a side pane for checks with an `open` path.
+ *
  * GET /api/file?path=... returns a file's text at the reviewed commit, which
  * is how the page expands context around hunks. Only files in the page's own
  * diff, only at its head commit.
@@ -43,7 +46,7 @@ function logQuietly(review) {
   catch (e) { console.error(`decisions: not logged (${e.message})`); }
 }
 
-function serve(htmlPath, { port = 4823, keepAlive = false, onListening = null } = {}) {
+function serve(htmlPath, { port = 4823, keepAlive = false, onListening = null, appUrl = null } = {}) {
   const token = crypto.randomBytes(16).toString('hex');
   const outDir = path.dirname(path.resolve(htmlPath));
   let bound = port;
@@ -83,7 +86,7 @@ function serve(htmlPath, { port = 4823, keepAlive = false, onListening = null } 
       try { delete require.cache[require.resolve('./lib/page.cjs')]; fresh = require('./lib/page.cjs').fromBuilt(built); }
       catch (e) { console.error(`page: serving the built page as is (${e.message})`); }
       const html = fresh.replace(PLACEHOLDER,
-        `<script id="server-src" type="application/json">${JSON.stringify({ token })}</script>`);
+        `<script id="server-src" type="application/json">${JSON.stringify({ token, appUrl })}</script>`);
       if (!opened) { opened = true; events.emit(pr, 'opened'); }
       return send(res, 200, html, 'text/html; charset=utf-8');
     }
@@ -154,8 +157,9 @@ module.exports = { serve };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
-  const file = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--port');
+  const file = argv.find((a, i) => !a.startsWith('--') && !['--port', '--app-url'].includes(argv[i - 1]));
   if (!file || !fs.existsSync(file)) { console.error('usage: serve-review.cjs <page.html> [--port N] [--keep-alive]'); process.exit(2); }
   const i = argv.indexOf('--port');
-  serve(file, { port: i === -1 ? 4823 : +argv[i + 1], keepAlive: argv.includes('--keep-alive') });
+  const a = argv.indexOf('--app-url');
+  serve(file, { port: i === -1 ? 4823 : +argv[i + 1], keepAlive: argv.includes('--keep-alive'), appUrl: a === -1 ? null : argv[a + 1] });
 }

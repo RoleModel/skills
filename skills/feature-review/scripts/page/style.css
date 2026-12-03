@@ -365,8 +365,53 @@ td.ovsize{width:28%;vertical-align:middle!important}
 #overviewview .chktext.md,#recsview .chktext.md{font-size:17px}
 .chkhow,#overviewview .chkhow.md,#recsview .chkhow.md{font:15px/1.5 var(--sans);color:var(--ink-2)}
 .chkhow b{font-weight:600;color:var(--ink-2)}
-.chkbtns{grid-column:2;grid-row:1 / span 3;display:flex;gap:6px;align-items:flex-start}
+.chkbtns{grid-column:2;grid-row:1;display:flex;gap:6px;align-items:flex-start}
 .chkbtns button{white-space:nowrap;padding:5px 11px;font-size:13px;color:var(--ink-2)}
+.chkapp{grid-column:2;grid-row:2 / span 2;display:flex;flex-direction:column;align-items:flex-end;font:14px/1.4 var(--sans);text-align:right}
+.chkapp .chkopen{color:var(--link);font-weight:600;text-decoration:none;white-space:nowrap}
+.chkapp .chkopen::after{content:" \2197"}
+.chkapp .chkopen:hover{text-decoration:underline}
+.chkapp .chkas{font-size:13px;color:var(--ink-3,var(--ink-2));font-style:italic;white-space:nowrap}
+.recchecks .chkapp,.cxchecks .chkapp{display:none}
+body.app-open .chk.inpane .chkopen{color:var(--ink)}
+body.app-open .chk.inpane .chkopen::before{content:"Showing "}
+body.app-open .chk.inpane .chkopen .verb{display:none}
+body.app-open .chk.inpane .chkopen::after{content:""}
+#apppane{display:none;position:fixed;top:var(--hh,56px);right:0;bottom:0;width:var(--appw,48vw);flex-direction:column;border-left:1px solid var(--rule);background:var(--paper);z-index:20}
+body.app-open.overviewing #apppane{display:flex}
+body.app-open.overviewing #overviewview{margin-right:var(--appw,48vw);padding-left:24px;padding-right:24px}
+#apppane .appbar{background:var(--wash);display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--rule);font:13px var(--sans)}
+#apppane .appbar .sp{flex:1}
+#apppane .apppath{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+#apppane .appbar button,#apppane .btnlink{border:0;background:none;padding:5px 8px;font:13px var(--sans);color:var(--ink-2);text-decoration:none;cursor:pointer}
+#apppane .appbar button:hover,#apppane .btnlink:hover{color:var(--ink);text-decoration:underline}
+#apppane .appbar .appicon{display:inline-flex;padding:6px;border-radius:4px}
+#apppane .appbar .appicon:hover{background:var(--paper)} #apppane .appbar [data-app=close]:hover{color:var(--neg);background:var(--neg-wash)}
+#apppane .btnlink::after{content:" \2197"}
+#apppane .appdrag{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:1}
+#apppane .appdrag:hover,body.app-dragging #apppane .appdrag{background:var(--link);opacity:.3}
+body.app-dragging #apppane iframe{pointer-events:none}
+body.app-dragging{cursor:col-resize;user-select:none}
+#apppane iframe{flex:1;border:0;width:100%;background:#fff}
+#apppane .appprompt{display:none}
+/* Pop-out: the app over the page, with the open check at the top. */
+body.app-open.app-pop.overviewing::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:19}
+body.app-pop #apppane{top:calc(var(--hh,56px) + 16px);left:24px;right:24px;bottom:16px;width:auto;border:1px solid var(--rule);border-radius:6px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+body.app-pop.app-open.overviewing #overviewview{margin-right:0;padding-left:44px;padding-right:44px}
+body.app-pop #apppane .appdrag{display:none}
+body.app-pop #apppane .appprompt{display:block;padding:4px 18px 2px;border-bottom:1px solid var(--rule);max-height:40vh;overflow:auto}
+#apppane .appprompt .chk{border-top:0;padding:10px 0}
+body.app-pop #apppane [data-app=close]{position:absolute;top:8px;right:10px;z-index:2}
+body.app-pop #apppane .appprompt{padding-right:52px}
+#apppane .appprompt .chkbtns{grid-row:1 / span 3;flex-wrap:wrap;justify-content:flex-end;max-width:260px}
+#apppane .appnav{flex-basis:100%;justify-content:flex-end;display:flex;align-items:center;gap:8px;padding:6px 0 0;font:13px var(--sans);color:var(--ink-2)}
+#apppane .appnav span{min-width:5.5em;text-align:center}
+#apppane .appnav button{padding:4px 10px;font-size:13px}
+#apppane .appnav button:disabled{opacity:.4;cursor:default}
+html:has(body.app-open.app-pop.overviewing){overflow:hidden}
+#apppane .appprompt .chkapp{display:none}
+#apppane .appprompt .chktext .md{font:17px/1.5 var(--serif)}
+@media (max-width:700px){body.app-pop #apppane{left:0;right:0;bottom:0;top:var(--hh,56px);border-radius:0}}
 .chkbtns button.on[data-chk=ok]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .chkbtns button.on[data-chk=concern]{background:var(--neg);border-color:var(--neg);color:var(--paper)}
 .chk.ok .chktext{color:var(--ink-2)}
