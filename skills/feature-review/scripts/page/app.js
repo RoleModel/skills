@@ -1371,10 +1371,17 @@
         window.addEventListener('pointerup', up, { once: true });
       });
       const frame = pane.querySelector('iframe');
-      // Same site as the proxy, so the path can follow the frame's own navigation.
+      // The proxy is another origin, so the frame reports its location and takes reloads by postMessage.
+      const appOrigin = new URL(SERVER.appUrl).origin;
+      window.addEventListener('message', (e) => {
+        if (e.origin !== appOrigin || e.source !== frame.contentWindow || !e.data || !e.data.reviewApp) return;
+        const u = new URL(e.data.reviewApp);
+        if (u.origin !== appOrigin) return;
+        pane.querySelector('.apppath').textContent = u.pathname + u.search;
+        pane.querySelector('[data-app="tab"]').href = u.href;
+      });
       pane.addEventListener('input', (e) => { onCheckNote(e); if (e.target.classList.contains('chknote')) syncOverviewCheck(e.target.closest('.chk').dataset.k); });
       ovv.addEventListener('input', (e) => { if (e.target.classList.contains('chknote')) syncPrompt(); });
-      frame.addEventListener('load', () => { try { pane.querySelector('.apppath').textContent = frame.contentWindow.location.pathname + frame.contentWindow.location.search; } catch (err) { /* cross-origin */ } });
       pane.addEventListener('click', (e) => {
         const st = e.target.closest('.appnav [data-appstep]');
         if (st) { stepApp(+st.dataset.appstep); return; }
@@ -1395,9 +1402,8 @@
           try { localStorage.setItem('review:appmode', appMode() === 'pop' ? 'side' : 'pop'); } catch (err) { /* this time only */ }
           applyAppMode();
         }
-        if (a.dataset.app === 'reload') frame.contentWindow.location.reload();
+        if (a.dataset.app === 'reload') frame.contentWindow.postMessage('review:reload', appOrigin);
         if (a.dataset.app === 'close') { document.querySelectorAll('.chk.inpane').forEach((x) => x.classList.remove('inpane')); pane.remove(); document.body.classList.remove('app-open', 'app-pop'); appKid = null; }
-        if (a.dataset.app === 'tab') { try { a.href = frame.contentWindow.location.href; } catch (err) { /* keep the opened url */ } }
       });
     }
     const base = SERVER.appUrl.replace(/\/$/, ''), url = base + where;
@@ -2491,23 +2497,27 @@
       return;
     }
     if (e.key === '?') { toggleKeys(); e.preventDefault(); return; }
-    if (e.key === 'Escape') { toggleKeys(false); lightbox.className = 'hidden'; return; }
+    if (e.key === 'Escape') {
+      // Help and the lightbox sit on top, so they close first; then the popped-out app.
+      if (!help.classList.contains('hidden') || !lightbox.classList.contains('hidden')) { toggleKeys(false); lightbox.className = 'hidden'; }
+      else if (appPopped()) $('apppane').querySelector('[data-app="close"]').click();
+      return;
+    }
     if (!lightbox.classList.contains('hidden') && gallery.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       showItem(gi + (e.key === 'ArrowRight' ? 1 : -1)); e.preventDefault(); return;
     }
     // The popped-out app: verdicts and stepping through the checks, as in Recommendations.
     if (appPopped() && appKid) {
       const k = e.key, pane = $('apppane');
-      if (k === 'Escape') pane.querySelector('[data-app="close"]').click();
-      else if (k === 'j' || k === 'ArrowRight') stepApp(1);
+      if (k === 'j' || k === 'ArrowRight') stepApp(1);
       else if (k === 'k' || k === 'ArrowLeft') stepApp(-1);
       else if (k === 'a' || k === 'y' || k === 'i' || k === 'n') {
         const ok = k === 'a' || k === 'y', b = pane.querySelector('.appprompt [data-chk="' + (ok ? 'ok' : 'concern') + '"]');
         const on = (state.checks[appKid] || {}).s === (ok ? 'ok' : 'concern');
         if (b && !on) b.click();
         if (ok) stepApp(1);
-      } else if (k === '?') { toggleKeys(); }
-      // Nothing else reaches the page behind the pop-out: no step or code shortcuts under a modal.
+      } else return; // Tab, Enter, Space and the rest keep working inside the pane.
+      // No step or code shortcuts reach the page behind the pop-out.
       e.preventDefault();
       return;
     }

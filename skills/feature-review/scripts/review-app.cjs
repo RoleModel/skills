@@ -68,7 +68,12 @@ const unframe = (headers) => {
   }
   return h;
 };
+// Loopback Host only, as in serve-review.cjs: a DNS-rebound hostname must not get a sign-in cookie.
+const loopback = (req) => ['127.0.0.1', 'localhost'].map((h) => `${h}:${port + 1}`).includes((req.headers.host || '').toLowerCase());
+// Injected into each HTML page: report the location to the review page, and reload when it asks.
+const bridge = `<script>(function(){if(parent===window)return;var t=function(){parent.postMessage({reviewApp:location.href},'*')};t();addEventListener('turbo:load',t);addEventListener('popstate',t);addEventListener('message',function(e){if(e.source===parent&&e.data==='review:reload')location.reload()})})()</script>`;
 const proxy = http.createServer((req, res) => {
+  if (!loopback(req)) { res.writeHead(403); return res.end('bad host'); }
   const u = new URL(req.url, 'http://x');
   // The review server calls this once the review is submitted. The custom header needs a CORS preflight,
   // which this proxy never answers, so no other page in the browser can send it.
@@ -94,7 +99,7 @@ const proxy = http.createServer((req, res) => {
     const chunks = [];
     r.on('data', (c) => chunks.push(c));
     r.on('end', () => {
-      const html = Buffer.concat(chunks).toString('utf8').replace(/<head[^>]*>/i, (m) => `${m}<meta name="darkreader-lock">`);
+      const html = Buffer.concat(chunks).toString('utf8').replace(/<head[^>]*>/i, (m) => `${m}<meta name="darkreader-lock">${bridge}`);
       delete h['content-length'];
       res.writeHead(r.statusCode, h);
       res.end(html);
@@ -110,6 +115,7 @@ function waiting(res) {
 }
 // Websockets (Action Cable, Turbo streams) pass straight through.
 proxy.on('upgrade', (req, socket, head) => {
+  if (!loopback(req)) return socket.destroy();
   const up = net.connect(port, '127.0.0.1', () => {
     up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');
     up.write(head);
@@ -135,27 +141,52 @@ shApp('bundle', ['install', '--quiet']);
 if (fs.existsSync(path.join(dir, 'yarn.lock'))) shApp('yarn', ['install', '--frozen-lockfile', '--silent']);
 
 // 2. A copy-on-write clone of the development database.
-const source = execFileSync(...inApp('bin/rails', ['runner', 'print ActiveRecord::Base.connection_db_config.database']),
-  { cwd: dir, encoding: 'utf8', env: { ...process.env, RAILS_ENV: 'development' } }).trim().split('\n').pop();
-const clone = `${source}_review_${name.replace(/\W/g, '_')}`.slice(0, 63);
+// The database name and the server it lives on, as Rails connects to it.
+const cfg = JSON.parse(execFileSync(...inApp('bin/rails', ['runner', 'print ActiveRecord::Base.connection_db_config.configuration_hash.slice(:database, :host, :port, :username, :password).to_json']),
+  { cwd: dir, encoding: 'utf8', env: { ...process.env, RAILS_ENV: 'development' } }).trim().split('\n').pop());
+const source = cfg.database;
+const pgEnv = { ...process.env, ...(cfg.host && { PGHOST: String(cfg.host) }), ...(cfg.port && { PGPORT: String(cfg.port) }),
+  ...(cfg.username && { PGUSER: String(cfg.username) }), ...(cfg.password && { PGPASSWORD: String(cfg.password) }) };
+// Bounded and always distinct from the source, so a long source name never truncates the suffix away.
+const tag = require('crypto').createHash('sha1').update(name).digest('hex').slice(0, 8);
+const clone = `${source.slice(0, 40)}_review_${tag}`;
+if (clone === source) { console.error('app: clone name equals the source database; refusing'); process.exit(1); }
 const q = (id) => `"${id.replace(/"/g, '""')}"`;
-const psql = (...sql) => sh('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', ...sql.flatMap((s) => ['-c', s])]);
+const psql = (...sql) => sh('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', ...sql.flatMap((s) => ['-c', s])], { env: pgEnv });
+const dropClone = () => { try { psql(`DROP DATABASE IF EXISTS ${q(clone)} WITH (FORCE)`); } catch (e) { /* best effort */ } };
+// Until the app starts, a failed or interrupted setup drops the clone; stop() takes over below.
+let app = null;
+const stop = () => {
+  step('stopping: the app, its database and the worktree');
+  if (app) { try { process.kill(-app.pid, 'SIGTERM'); } catch (e) { /* gone */ } }
+  dropClone();
+  try { execFileSync('git', ['worktree', 'remove', '--force', dir], { cwd: root, stdio: 'ignore' }); } catch (e) { /* best effort */ }
+  process.exit(0);
+};
+['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((s) => process.once(s, stop));
+process.on('uncaughtException', (e) => { console.error(`app: ${e.message}`); dropClone(); process.exit(1); });
 psql(`DROP DATABASE IF EXISTS ${q(clone)} WITH (FORCE)`);
-const exists = execFileSync('psql', ['-X', '-Atc', `SELECT 1 FROM pg_database WHERE datname = '${source.replace(/'/g, "''")}'`, 'postgres'], { encoding: 'utf8' }).trim() === '1';
+const exists = execFileSync('psql', ['-X', '-Atc', `SELECT 1 FROM pg_database WHERE datname = '${source.replace(/'/g, "''")}'`, 'postgres'], { encoding: 'utf8', env: pgEnv }).trim() === '1';
 if (exists) {
   step(`cloning ${source} to ${clone}`);
   try {
     psql('SET file_copy_method = clone', `CREATE DATABASE ${q(clone)} TEMPLATE ${q(source)} STRATEGY = FILE_COPY`);
   } catch (e) {
     console.error(`app: could not clone ${source}. Postgres 18+ is needed, and nothing else may be connected to it (stop your dev server).`);
+    dropClone();
     process.exit(1);
   }
 } else {
   // No development data on this server: start from the schema, and let the seed file supply the data.
   step(`${source} is not on this server; building ${clone} from the schema`);
 }
-const env = { ...process.env, RAILS_ENV: 'development', DATABASE_URL: `postgres:///${clone}`, PORT: String(port) };
-const dropClone = () => { try { psql(`DROP DATABASE IF EXISTS ${q(clone)} WITH (FORCE)`); } catch (e) { /* best effort */ } };
+const dbUrl = new URL('postgres://');
+if (cfg.host) dbUrl.hostname = String(cfg.host);
+if (cfg.port) dbUrl.port = String(cfg.port);
+if (cfg.username) dbUrl.username = encodeURIComponent(cfg.username);
+if (cfg.password) dbUrl.password = encodeURIComponent(cfg.password);
+dbUrl.pathname = '/' + encodeURIComponent(clone);
+const env = { ...process.env, RAILS_ENV: 'development', DATABASE_URL: dbUrl.href, PORT: String(port) };
 
 // 3. The PR's migrations, then the review's own data.
 shApp('bin/rails', [exists ? 'db:migrate' : 'db:prepare'], { env });
@@ -186,17 +217,9 @@ try {
 }
 
 // 4. The app, and a proxy that lets the review page frame it.
-const app = spawn(...inApp('bin/dev', []), { cwd: dir, env, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
+app = spawn(...inApp('bin/dev', []), { cwd: dir, env, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
 // Stopping (Ctrl-C, or the review server once the review is submitted) leaves nothing behind: the app,
-// its database clone and the worktree all go.
-const stop = () => {
-  step('stopping: the app, its database and the worktree');
-  try { process.kill(-app.pid, 'SIGTERM'); } catch (e) { /* gone */ }
-  dropClone();
-  try { execFileSync('git', ['worktree', 'remove', '--force', dir], { cwd: root, stdio: 'ignore' }); } catch (e) { /* best effort */ }
-  process.exit(0);
-};
-['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((s) => process.once(s, stop));
+// its database clone and the worktree all go (stop, above).
 app.on('exit', (code) => { console.error(`app: bin/dev exited (${code})`); dropClone(); process.exit(1); });
 
 
