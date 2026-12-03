@@ -72,6 +72,12 @@ const unframe = (headers) => {
 const loopback = (req) => ['127.0.0.1', 'localhost'].map((h) => `${h}:${port + 1}`).includes((req.headers.host || '').toLowerCase());
 // Injected into each HTML page: report the location to the review page, and reload when it asks.
 const bridge = `<script>(function(){if(parent===window)return;var t=function(){parent.postMessage({reviewApp:location.href},'*')};t();addEventListener('turbo:load',t);addEventListener('popstate',t);addEventListener('message',function(e){if(e.source===parent&&e.data==='review:reload')location.reload()})})()</script>`;
+// Cookies ignore ports, so the app's cookies live in the browser under a per-proxy prefix: a session made
+// here never reaches another app on 127.0.0.1 (your own bin/dev), and theirs never reach this one.
+const pre = `rv${port + 1}_`;
+const inCookies = (c) => (c || '').split(/;\s*/).filter((p) => p.startsWith(pre)).map((p) => p.slice(pre.length)).join('; ');
+const outCookies = (h) => { if (h['set-cookie']) h['set-cookie'] = [].concat(h['set-cookie']).map((c) => pre + c); return h; };
+const forApp = (req) => { const h = { ...req.headers }; const c = inCookies(h.cookie); if (c) h.cookie = c; else delete h.cookie; return h; };
 const proxy = http.createServer((req, res) => {
   if (!loopback(req)) { res.writeHead(403); return res.end('bad host'); }
   const u = new URL(req.url, 'http://x');
@@ -84,16 +90,17 @@ const proxy = http.createServer((req, res) => {
   }
   if (u.pathname === '/__review/login') {
     if (!sessions.size && !signInFailed) return waiting(res);
-    const next = (u.searchParams.get('next') || '/').replace(/^(?!\/)/, '/');
+    let next = (u.searchParams.get('next') || '/').replace(/^(?!\/)/, '/');
+    if (/^\/[\/\\]/.test(next)) next = '/'; // //host and /\host leave the app
     const cookie = sessions.get(u.searchParams.get('as')) || sessions.values().next().value;
-    res.writeHead(302, { Location: next, ...(cookie ? { 'Set-Cookie': `${cookie}; Path=/; HttpOnly; SameSite=Lax` } : {}) });
+    res.writeHead(302, { Location: next, ...(cookie ? { 'Set-Cookie': `${pre}${cookie}; Path=/; HttpOnly; SameSite=Lax` } : {}) });
     return res.end();
   }
   // Uncompressed, so HTML can be edited on the way through.
-  const headers = { ...req.headers };
+  const headers = forApp(req);
   delete headers['accept-encoding'];
   const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers }, (r) => {
-    const h = unframe(r.headers);
+    const h = outCookies(unframe(r.headers));
     if (!/^text\/html/.test(h['content-type'] || '')) { res.writeHead(r.statusCode, h); return r.pipe(res); }
     // Dark Reader restyles the framed app; its lock tag keeps the app looking as it ships.
     const chunks = [];
@@ -117,7 +124,7 @@ function waiting(res) {
 proxy.on('upgrade', (req, socket, head) => {
   if (!loopback(req)) return socket.destroy();
   const up = net.connect(port, '127.0.0.1', () => {
-    up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');
+    up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(forApp(req)).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');
     up.write(head);
     socket.pipe(up).pipe(socket);
   });
@@ -156,15 +163,15 @@ const psql = (...sql) => sh('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', 
 const dropClone = () => { try { psql(`DROP DATABASE IF EXISTS ${q(clone)} WITH (FORCE)`); } catch (e) { /* best effort */ } };
 // Until the app starts, a failed or interrupted setup drops the clone; stop() takes over below.
 let app = null;
-const stop = () => {
+const stop = (code = 0) => {
   step('stopping: the app, its database and the worktree');
   if (app) { try { process.kill(-app.pid, 'SIGTERM'); } catch (e) { /* gone */ } }
   dropClone();
   try { execFileSync('git', ['worktree', 'remove', '--force', dir], { cwd: root, stdio: 'ignore' }); } catch (e) { /* best effort */ }
-  process.exit(0);
+  process.exit(code);
 };
-['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((s) => process.once(s, stop));
-process.on('uncaughtException', (e) => { console.error(`app: ${e.message}`); dropClone(); process.exit(1); });
+['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((s) => process.once(s, () => stop(0)));
+process.on('uncaughtException', (e) => { console.error(`app: ${e.message}`); stop(1); });
 psql(`DROP DATABASE IF EXISTS ${q(clone)} WITH (FORCE)`);
 const exists = execFileSync('psql', ['-X', '-Atc', `SELECT 1 FROM pg_database WHERE datname = '${source.replace(/'/g, "''")}'`, 'postgres'], { encoding: 'utf8', env: pgEnv }).trim() === '1';
 if (exists) {
@@ -173,8 +180,7 @@ if (exists) {
     psql('SET file_copy_method = clone', `CREATE DATABASE ${q(clone)} TEMPLATE ${q(source)} STRATEGY = FILE_COPY`);
   } catch (e) {
     console.error(`app: could not clone ${source}. Postgres 18+ is needed, and nothing else may be connected to it (stop your dev server).`);
-    dropClone();
-    process.exit(1);
+    stop(1);
   }
 } else {
   // No development data on this server: start from the schema, and let the seed file supply the data.
@@ -220,7 +226,7 @@ try {
 app = spawn(...inApp('bin/dev', []), { cwd: dir, env, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
 // Stopping (Ctrl-C, or the review server once the review is submitted) leaves nothing behind: the app,
 // its database clone and the worktree all go (stop, above).
-app.on('exit', (code) => { console.error(`app: bin/dev exited (${code})`); dropClone(); process.exit(1); });
+app.on('exit', (code) => { console.error(`app: bin/dev exited (${code})`); app = null; stop(1); });
 
 
 
