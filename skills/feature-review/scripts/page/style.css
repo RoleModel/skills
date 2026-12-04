@@ -844,13 +844,13 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 /* Flagged checks are callouts: the ones most worth a look. Plain checks stay plain. */
 .chk.flag{border-top:0;margin:10px 0;padding:14px 16px;border-radius:6px}
 .chk.fl-concern{background:color-mix(in srgb,var(--warn) 11%,transparent)}
-.chkbadge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;gap:5px;align-items:center;font:600 13px var(--sans);color:var(--warn);margin-bottom:2px}
+.chkbadge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;gap:5px;font-variant:normal;align-items:center;font:600 13px var(--sans);color:var(--warn);margin-bottom:2px}
 .chk.flag .chkbtns{grid-row:1 / span 2}
 #overviewview .chkflag.md,#recsview .chkflag.md,.chkflag{grid-column:1;font:15px/1.5 var(--sans);color:var(--ink-2)}
 .chkflag>p{display:inline;margin:0}
 /* A lettered check's notes line up with its text, not its letter. */
 .chkltr{width:22px;min-width:0}
-.chk.lettered .chkbadge,.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
+.chk.lettered.flag .chktext,.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
 .chk.lettered .chknote{grid-column:1;width:calc(100% - 32px);box-sizing:border-box}
 /* Plain lettered checks take the callout's inset, so every letter sits in one column. */
 .chk.lettered{padding-left:16px;padding-right:16px}
@@ -1119,3 +1119,5 @@ details.gembed[open]>summary::before{transform:rotate(90deg)}
 .gembody{margin:6px 0 12px;border:1px solid var(--rule);border-radius:6px;overflow-x:auto;max-height:70vh;overflow-y:auto}
 .gembody td.n{position:static}
 .gopen{display:block;padding:6px 10px;font:13px var(--sans);border-top:1px solid var(--rule)}
+
+.chkbadge .chkltr{width:27px;color:var(--ink-3)}
