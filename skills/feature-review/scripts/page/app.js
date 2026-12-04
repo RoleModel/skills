@@ -448,6 +448,9 @@
     if (r.rr) return state.recs[r.rid] || (rrAnswered(r) ? 'yes' : 'open');
     if (!r.sids.length) return state.recs[r.rid] || 'open';
     const yes = r.sids.filter(accepted).length, no = r.sids.filter((sid) => !accepted(sid) && state.dismissed.includes(sid)).length;
+    // A note is part of the review too: with every comment dismissed, the note alone still adds it.
+    const note = !!(state.recNotes[r.rid] || '').trim();
+    if (note) return yes === r.sids.length || no === r.sids.length ? 'yes' : 'mixed';
     return yes === r.sids.length ? 'yes' : no === r.sids.length ? 'no' : yes || no ? 'mixed' : 'open';
   }
   const recsDecided = () => recs.filter((r) => recStatus(r) !== 'open').length;
@@ -458,6 +461,8 @@
     if (editing && editing.sid && r.sids.includes(editing.sid)) { flash('Finish or cancel the open comment first.'); return; }
     const undo = recStatus(r) === how;
     if (!r.sids.length) { if (undo) delete state.recs[r.rid]; else state.recs[r.rid] = how; }
+    // Ignore leaves nothing of it in the review, the note included.
+    else if (how === 'no' && !undo) delete state.recNotes[r.rid];
     suggestions.filter((s) => r.sids.includes(s.sid)).forEach((s) => {
       const mine = (c) => c.sid === s.sid;
       state.dismissed = state.dismissed.filter((x) => x !== s.sid);
@@ -1553,7 +1558,9 @@
   function recHtml(r) {
     const st = recStatus(r), sugs = suggestions.filter((s) => r.sids.includes(s.sid)), n = sugs.length;
     const inReview = sugs.filter((s) => accepted(s.sid)).length;
+    const noted = n && !!(state.recNotes[r.rid] || '').trim();
     const what = !n ? { open: 'Add puts it in your summary', yes: 'In your summary', no: 'Ignored' }[st]
+      : noted ? (inReview ? inReview + ' of ' + plural(n, 'comment') + ' and your note' : 'Your note') + ' in your review'
       : { open: 'Add puts ' + plural(n, 'comment') + ' in your review', yes: plural(n, 'comment') + ' in your review', no: 'Ignored',
         mixed: inReview + ' of ' + plural(n, 'comment') + ' in your review' }[st];
     const parts = partsHtml(r), mine = (r.checks || []).map((id) => checks.find((c) => c.id === id)).filter(Boolean);

@@ -43,7 +43,9 @@ submit did.
   proposal; one with comments has an optional **Add a note to the
   summary**. Notes read like posted comments, with **Edit** and **Remove**;
   Edit opens the comment editor, where a change stays a draft until
-  **Update note** and **Cancel** restores the note. The summary lists these notes under **Recommendations**, grouped
+  **Update note** and **Cancel** restores the note. A note counts on its own: dismiss
+  every comment and keep the note, and the recommendation is still added
+  with just the note. **Ignore** drops the note too. The summary lists these notes under **Recommendations**, grouped
   by code group, each led by the recommendation's title. A group's summary
   card lists its files under **Read the code**; each opens its diff in place.
   Under them, **Add a note on this group** opens the comment editor for a
