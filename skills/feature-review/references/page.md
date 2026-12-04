@@ -49,8 +49,8 @@ submit did.
   Under them, **Add a note on this group** opens the comment editor for a
   top-level comment on the group; add as many as needed, each a card with
   Edit and Remove. Group notes go into the summary as
-  their own Markdown blocks under the group's title, a rule between each
-  and the next, before its recommendations. `y`/`n` decide
+  their own Markdown blocks under the group's title, a rule between one
+  note and the next, before its recommendations. `y`/`n` decide
   (staying on the card), `j`/`k` (or arrows) step through, and the pills under the title jump within
   the group. Recommendations that belong to no group come first, as "Across the
   change". The sidebar is an outline of every group: the current one is open,

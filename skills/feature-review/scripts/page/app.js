@@ -493,8 +493,8 @@
     // One list per group under its title: the reviewer's own notes first, then the recommendations.
     return '## Recommendations\n\n' + by.map(([t, l, n]) => '### ' + (t || 'Across the change') + '\n\n' +
       // Notes are the reviewer's own Markdown (quotes, lists, code), so each stays a block of its own,
-      // with a rule between it and the next so one note doesn't run into another.
-      n.concat(l.length ? [l.map(line).join('\n')] : []).join('\n\n---\n\n')).join('\n\n');
+      // with a rule only between one note and the next; the recommendations follow without one.
+      [n.join('\n\n---\n\n'), l.map(line).join('\n')].filter(Boolean).join('\n\n')).join('\n\n');
   };
 
   // Feature checks: behaviour the agent thinks is worth confirming. The reviewer marks each one
