@@ -1143,7 +1143,7 @@ body.recs main{padding-top:10px}
 /* The footer reads as its own strip under the text, like the header above it. */
 .notecard .reccfoot{border-top:1px solid var(--rule);background:var(--wash);padding:8px 10px 8px 14px}
 /* The full-review preview shows headings at GitHub's sizes, so it looks like what will post. */
-#submitview .epreview h1{font-size:2em;padding-bottom:.3em;border-bottom:1px solid var(--rule)}
-#submitview .epreview h2{font-size:1.5em;padding-bottom:.3em;border-bottom:1px solid var(--rule)}
+#submitview .epreview h1{font-size:2em}
+#submitview .epreview h2{font-size:1.5em}
 #submitview .epreview h3{font-size:1.25em}#submitview .epreview h4{font-size:1em}
 #submitview .epreview :is(h1,h2,h3,h4){font-family:var(--sans);margin:1.4em 0 .6em}
