@@ -1108,8 +1108,6 @@ details.recchecks{border-left:0;padding-left:0}
 
 /* A recommendation's note for the summary. */
 .recnotebox{margin-top:14px;max-width:var(--measure)}
-details.recnotebox>summary{cursor:pointer;font:14px var(--sans);color:var(--link);width:max-content}
-.recnote{display:block;width:100%;box-sizing:border-box;margin-top:6px;font:15px/1.5 var(--sans);padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
 
 /* A group's files, each opening its diff in place. */
 .gembeds{margin:8px 0 0 15px;display:flex;flex-direction:column;gap:4px}
@@ -1131,13 +1129,13 @@ details.gembed[open]>summary::before{transform:rotate(90deg)}
 .ovhead h2,.svhead h2{margin-bottom:0}
 body.recs main{padding-top:10px}
 
-/* Notes on a group: one quiet link until used, then a stack of plain boxes. */
+/* Notes on a group: one quiet link until used, then a card per note, shaped like a comment. */
 .gnotes{margin:20px 0 0;max-width:var(--measure)}
-.gnotes>.cxlbl{display:block;margin-bottom:6px}
-.gnote{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
-.gnote textarea{flex:1;min-width:0;box-sizing:border-box;font:15px/1.5 var(--sans);padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
-.gnote textarea:focus{outline:0;border-color:var(--ink)}
-.gnote button{flex:none;margin-top:8px;background:none;border:0;padding:0;font:13px var(--sans);color:var(--ink-3);cursor:pointer}
-.gnote button:hover{color:var(--neg)}
-.gnadd{background:none;border:0;padding:0;font:14px var(--sans);color:var(--link);cursor:pointer}
+.gnadd{background:none;border:0;padding:0;margin-top:10px;font:14px var(--sans);color:var(--link);cursor:pointer}
 .gnadd:hover{text-decoration:underline}
+.recc.notecard{margin:10px 0 0;padding:0;border:1px solid var(--rule-2);border-radius:6px;overflow:hidden;background:var(--paper)}
+.recc.notecard .svfile{margin:0;padding:9px 14px;background:var(--wash);border-bottom:1px solid var(--rule);font:500 12.5px var(--sans);color:var(--ink-2)}
+.notecard textarea{display:block;width:100%;box-sizing:border-box;border:0;padding:12px 14px 4px;font:15px/1.55 var(--sans);background:transparent;color:var(--ink);resize:vertical;min-height:64px}
+.notecard textarea:focus{outline:0}
+.notecard:focus-within{border-color:var(--ink-3)}
+.notecard .reccfoot .sp{flex:1}

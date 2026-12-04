@@ -1501,10 +1501,14 @@
   // A note for the summary. Without comments it is what Add posts, so it shows once added; with
   // comments it is optional, folded until written.
   function noteHtml(r, st) {
-    const box = '<textarea class="recnote" data-recnote="' + esc(r.rid) + '" rows="2" placeholder="A note for your review summary">' + esc(noteOf(r)) + '</textarea>';
-    if (!r.sids.length) return st === 'yes' ? '<div class="recnotebox"><div class="cxlbl">In your summary</div>' + box + '</div>' : '';
-    return '<details class="recnotebox"' + (noteOf(r).trim() ? ' open' : '') + '><summary>Add a note to the summary</summary>' + box + '</details>';
+    const t = noteOf(r), box = '<textarea class="recnote" data-recnote="' + esc(r.rid) + '" rows="3" placeholder="A note for your review summary">' + esc(t) + '</textarea>';
+    const stt = '<span class="reccst' + (t.trim() ? ' yes' : '') + '">' + (t.trim() ? 'In your summary' : 'Empty notes are left out') + '</span><span class="sp"></span>';
+    if (!r.sids.length) return st === 'yes' ? '<div class="recnotebox">' + noteCard('Note for the summary', box, stt) + '</div>' : '';
+    // With comments the note is optional: one quiet link until written, Remove folds it away again.
+    if (!t.trim() && !openNotes.has(r.rid)) return '<div class="recnotebox"><button type="button" class="gnadd" data-recnoteadd="' + esc(r.rid) + '">Add a note to the summary</button></div>';
+    return '<div class="recnotebox">' + noteCard('Note for the summary', box, stt + '<button type="button" class="quiet" data-recnoterm="' + esc(r.rid) + '">Remove</button>') + '</div>';
   }
+  const openNotes = new Set();
   function recHtml(r) {
     const st = recStatus(r), sugs = suggestions.filter((s) => r.sids.includes(s.sid)), n = sugs.length;
     const inReview = sugs.filter((s) => accepted(s.sid)).length;
@@ -1657,11 +1661,16 @@
   // Notes on the group as a whole: tucked behind one quiet link until the reviewer writes one.
   // Each goes into the summary under the group's title.
   const gKey = (G) => (G.sec && G.sec.title) || '';
+  // A note is a card like a comment: what it is on in the header, the text, and its state and
+  // Remove in the footer.
+  const noteCard = (head, box, foot) => '<div class="recc notecard"><div class="svfile">' + head + '</div>' + box +
+    '<div class="reccfoot">' + foot + '</div></div>';
   function gnotesHtml(G) {
-    const list = state.groupNotes[gKey(G)] || [];
-    return '<div class="gnotes" data-gkey="' + esc(gKey(G)) + '">' + (list.length ? '<div class="cxlbl">Your notes on this group</div>' : '') +
-      list.map((t, i) => '<div class="gnote"><textarea rows="2" data-gnote="' + i + '" placeholder="A note on this group for your review summary">' + esc(t) + '</textarea>' +
-        '<button type="button" class="quiet" data-gnrm="' + i + '" title="Remove this note">Remove</button></div>').join('') +
+    const list = state.groupNotes[gKey(G)] || [], name = esc(gKey(G) || 'Across the change');
+    return '<div class="gnotes" data-gkey="' + esc(gKey(G)) + '">' +
+      list.map((t, i) => noteCard('Note on ' + name, '<textarea rows="3" data-gnote="' + i + '" placeholder="A note on this group for your review summary">' + esc(t) + '</textarea>',
+        '<span class="reccst' + (t.trim() ? ' yes' : '') + '">' + (t.trim() ? 'In your summary' : 'Empty notes are left out') + '</span><span class="sp"></span>' +
+        '<button type="button" class="quiet" data-gnrm="' + i + '">Remove</button>')).join('') +
       '<button type="button" class="gnadd" data-gnadd>' + (list.length ? 'Add another note' : 'Add a note on this group') + '</button></div>';
   }
   function gistHtml(G) {
@@ -1837,6 +1846,15 @@
     body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
   }, true);
   rv.addEventListener('click', (e) => {
+    const na = e.target.closest('[data-recnoteadd],[data-recnoterm]');
+    if (na) {
+      const rid = na.dataset.recnoteadd || na.dataset.recnoterm, rec = findRec(rid);
+      if (na.dataset.recnoteadd) openNotes.add(rid); else { openNotes.delete(rid); delete state.recNotes[rid]; save(); }
+      redrawRec(rec);
+      const ta = rv.querySelector('[data-recnote="' + rid + '"]');
+      if (ta) ta.focus();
+      return;
+    }
     const ga = e.target.closest('[data-gnadd],[data-gnrm]');
     if (ga) {
       const box = ga.closest('.gnotes'), k = box.dataset.gkey, list = state.groupNotes[k] = state.groupNotes[k] || [];
@@ -1893,6 +1911,8 @@
   // The response box writes the reply as you type; leaving it redraws the card's state.
   rv.addEventListener('input', (e) => {
     const gn = e.target.closest('[data-gnote]');
+    const card = e.target.closest('.notecard'), stt = card && card.querySelector('.reccst');
+    if (stt) { const on = !!e.target.value.trim(); stt.classList.toggle('yes', on); stt.textContent = on ? 'In your summary' : 'Empty notes are left out'; }
     if (gn) { const k = gn.closest('.gnotes').dataset.gkey; state.groupNotes[k][+gn.dataset.gnote] = gn.value; save(); return; }
     const note = e.target.closest('[data-recnote]');
     if (note) { state.recNotes[note.dataset.recnote] = note.value; save(); return; }
