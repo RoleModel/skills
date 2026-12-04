@@ -273,7 +273,7 @@ body.nohl td.c span{color:inherit;font-style:normal}
 #overviewview .md strong,#recsview .md strong{font-weight:620}
 
 /* --- overview -------------------------------------------------------------- */
-#overviewview{display:none;padding:64px 44px 120px}
+#overviewview{display:none;padding:36px 44px 120px}
 body.overviewing .layout,body.overviewing #submitview,body.overviewing #doneview{display:none}
 body.overviewing #overviewview{display:block}
 body.overviewing header .diffonly{display:none}
@@ -640,12 +640,12 @@ body.recs header .codeonly{display:none}
 .recc .snippet{max-width:900px}
 
 /* --- submit and submitted -------------------------------------------------- */
-#submitview{display:none;max-width:860px;margin:0 auto;padding:64px 28px 120px}
+#submitview{display:none;max-width:860px;margin:0 auto;padding:36px 28px 120px}
 body.submitting .layout{display:none}
 body.submitting #submitview{display:block}
 body.submitting header .diffonly{display:none}
 .svtarget{color:var(--ink-2);font:italic 18px/1.5 var(--serif)}
-.svhead{margin-bottom:28px}
+.svhead{margin-bottom:20px}
 
 .svready{display:flex;flex-wrap:wrap;gap:4px 0;margin:0 0 28px;font-size:14px}
 .svchip{color:var(--ink-2)}
@@ -822,7 +822,7 @@ body:not(.recs) .ofiles>summary{display:none}
 .ovfoot button.quiet,.fnav.quiet button{background:none;border-color:transparent;color:var(--ink-3)}
 .ovfoot button.quiet:hover,.fnav.quiet button:hover:not(:disabled){color:var(--ink);border-color:var(--rule-2)}
 button.big{padding:10px 20px;font-size:15px}
-.chkct{font-size:14px;color:var(--ink-3);margin:-28px 0 24px}
+.chkct{font-size:14px;color:var(--ink-3);margin:-14px 0 20px}
 .cxn{font:400 26px/1 var(--serif);color:var(--ink-3);font-variant-numeric:oldstyle-nums;min-width:28px}
 a.cxchk{display:inline-block;margin-top:8px;font-size:14px}
 .chkstep .cxuser{color:var(--ink-2);margin:-6px 0 12px 40px;max-width:var(--measure)}
@@ -1124,3 +1124,9 @@ details.gembed[open]>summary::before{transform:rotate(90deg)}
 
 .chk.fl-raised{background:var(--neg-wash)}
 .chk.fl-raised .chkbadge{color:var(--neg)}
+
+/* Every step's title sits at the same height, close under the header, with a short gap to its
+   content. Recommendations carries an eyebrow above its title, so its top padding is less by that. */
+.ovhead,.svhead{margin-bottom:20px}
+.ovhead h2,.svhead h2{margin-bottom:0}
+body.recs main{padding-top:10px}
