@@ -16,8 +16,8 @@ submit did.
   Number keys jump to a step; `#overview` still opens Story. Each rail step shows only its
   own progress (checks done, recommendations decided, lines read).
 - **Checks** read as how the app behaves now, lettered A, B, C within each
-  group. One with a `flag` is a callout with an icon and a tinted background:
-  **Potential concern** (amber) or **Strong point** (green), with its `note`.
+  group. One flagged `concern` is a tinted callout with a **Potential concern**
+  badge above it and its `note` as "Concern: ...", indented with the text.
   Plain checks carry no label. A walkthrough step's screens sit, folded, with
   its checks.
 - **Step and section titles are one word** (Story, Checks, Shape, Description,

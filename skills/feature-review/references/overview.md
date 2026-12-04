@@ -100,16 +100,12 @@ about: an empty section is better than filler.
   app behaves now, a plain statement a person could observe ("Opening the old
   All Projects page shows a not-found page", "A placed order can be reopened
   from a second tab"), never "Does ..." or "Should ...". The page letters them
-  A, B, C within each group. Most checks stop there. Flag the few that matter
-  most with `flag`, and say why in `note`, kept apart from the statement the
-  way `how` is:
-  - `"concern"`: a potential problem with that behaviour, a gap you found
-    ("note": "Nothing stops the second tab from saving over the placed order").
-    Shown as a **Potential concern** callout. Usually pair it with a
-    recommendation that names the fix.
-  - `"strength"`: something the change gets notably right that the reviewer
-    should credit or keep ("note": "Undo restores the whole selection, not just
-    the last shape"). Shown as a **Strong point** callout.
+  A, B, C within each group. Most checks stop there. Give the few with a
+  potential problem `"flag": "concern"` and say what's wrong in `note`, kept
+  apart from the statement the way `how` is ("note": "Nothing stops the second
+  tab from saving over the placed order"). The page shows a **Potential
+  concern** badge above it and the note as "Concern: ...". Usually pair it
+  with a recommendation that names the fix. Don't flag what's merely good.
   Keep flags rare, so the callouts stand out. (Older guides used `kind`
   `"does"`/`"should"`; `should` still shows as a concern.) Never describe
   behaviour you haven't seen in the code. Things a reviewer can verify

@@ -1121,25 +1121,26 @@
   const placed = new Set(cxSteps.flatMap((st) => st.checks || []));
   const looseChecks = checks.filter((c) => !(c.id && placed.has(c.id)));
   const DESC = readJSON('desc-src', null);
-  // A flagged check is a callout: a potential concern the agent found, or a strong point it wants
-  // credited. Older guides wrote kind "should" for a gap; it reads as a concern.
-  const flagOf = (c) => (c.flag === 'concern' || c.flag === 'strength' ? c.flag : c.kind === 'should' ? 'concern' : null);
+  // A flagged check is a callout: a potential concern the agent found. Older guides wrote kind
+  // "should" for a gap; it reads as a concern.
+  const flagOf = (c) => (c.flag === 'concern' || c.kind === 'should' ? 'concern' : null);
   const FLAG = {
     concern: { label: 'Potential concern', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 6 .1 0c.6 0 1 .5 1 1l-.4 6h-1.4l-.4-6c0-.5.5-1 1.1-1zm0 9.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>' },
-    strength: { label: 'Strong point', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.4 14.6-4.2-4.2 1.4-1.4 2.8 2.8 5.6-5.6 1.4 1.4-7 7z"/></svg>' },
   };
   const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
   function checksHtml(list, lettered) {
     return list.map((c, i) => {
       const fl = flagOf(c);
       const k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
-      return '<div class="chk ' + (k.s || '') + (fl ? ' flag fl-' + fl : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
+      return '<div class="chk ' + (k.s || '') + (fl ? ' flag fl-' + fl : '') + (lettered ? ' lettered' : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
         '<button type="button" data-chk="ok" class="' + (k.s === 'ok' ? 'on' : '') + '">Looks right</button>' +
         '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '">Concern</button>' +
 '</div>' +
+        // The badge sits above the check, so a flagged one reads as different before it is read.
+        (fl ? '<div class="chkbadge">' + FLAG[fl].icon + FLAG[fl].label + '</div>' : '') +
         '<div class="chktext">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
-        (fl ? '<div class="chkflag">' + FLAG[fl].icon + '<b>' + FLAG[fl].label + '</b>' + (c.note ? ' <span class="md">' + mdHtml(c.note) + '</span>' : '') + '</div>' : '') +
-        (c.how ? '<div class="chkhow md"><b>Try it:</b> ' + mdHtml(c.how) + '</div>' : '') +
+        (fl && c.note ? '<div class="chkflag md"><b>Concern:</b> ' + mdHtml(c.note) + '</div>' : '') +
+        (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
         (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +
           '" title="Open beside the checks"><span class="verb">Open </span>' + esc(c.open) + '</a>' +
           (c.as ? '<span class="chkas">as ' + esc(c.as) + '</span>' : '') + '</div>' : '') +

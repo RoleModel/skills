@@ -23,8 +23,8 @@ comments that can be posted to the PR as one review:
 1. **Understand**, in three steps. **Story**: what the PR's author said (a
    digest, their screenshots, the full description folded away), the feature,
    and its flow step by step with screenshots. **Checks**: how the app now
-   behaves, lettered within each group, with potential concerns and strong
-   points called out. These two are about the
+   behaves, lettered within each group, with potential concerns called
+   out. These two are about the
    outcome and the concepts, in product language with no code in them (see
    `references/overview.md`). **Shape**: the technical picture: layers,
    objects, departures from the architecture, where the lines landed, with

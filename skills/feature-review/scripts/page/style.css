@@ -840,17 +840,19 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 .chktext{display:flex;gap:10px;align-items:baseline}
 .chktext .md>p:first-child{margin-top:0}.chktext .md>p:last-child{margin-bottom:0}
 #overviewview .chktext .md,#recsview .chktext .md{font-size:17px}
-.chkltr{flex:none;font:600 14px var(--sans);color:var(--ink-3);min-width:1.2em}
+.chkltr{flex:none;font:600 14px var(--sans);color:var(--ink-3)}
 /* Flagged checks are callouts: the ones most worth a look. Plain checks stay plain. */
 .chk.flag{border-top:0;margin:10px 0;padding:14px 16px;border-radius:6px}
 .chk.fl-concern{background:color-mix(in srgb,var(--warn) 11%,transparent)}
-.chk.fl-strength{background:var(--pos-wash)}
-.chkflag{grid-column:1;display:flex;gap:6px;align-items:baseline;font:15px/1.5 var(--sans);color:var(--ink-2)}
-.chkflag svg{flex:none;align-self:center}
-.chkflag b{font-weight:600;white-space:nowrap}
-.chk.fl-concern .chkflag svg,.chk.fl-concern .chkflag b{color:var(--warn)}
-.chk.fl-strength .chkflag svg,.chk.fl-strength .chkflag b{color:var(--pos)}
-.chkflag .md>p{display:inline;margin:0}
+.chkbadge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;gap:5px;align-items:center;padding:2px 8px;border-radius:4px;
+  font:600 12.5px var(--sans);color:var(--warn);background:color-mix(in srgb,var(--warn) 18%,transparent);margin-bottom:6px}
+.chk.flag .chkbtns{grid-row:1 / span 2}
+.chkflag{grid-column:1;font:15px/1.5 var(--sans);color:var(--ink-2)}
+.chkflag b{font-weight:600}
+.chkflag>p{display:inline;margin:0}
+/* A lettered check's notes line up with its text, not its letter. */
+.chkltr{width:22px;min-width:0}
+.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
 
 /* Story steps: words across the top (links on the right), then the pictures, centred at one size. */
 .cxsteps .cxbody,.cxsteps .cxstep.novis .cxbody{display:flex;flex-direction:column;gap:16px;align-items:stretch}
