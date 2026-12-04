@@ -491,7 +491,7 @@
       (r.principle && r.principle.name ? ' _(' + oneLine(r.principle.name) + (r.principle.title ? ', ' + r.principle.title : '') + ')_' : '') +
       (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '');
     // One list per group under its title: the reviewer's own notes first, then the recommendations.
-    return '**Recommendations**\n\n' + by.map(([t, l, n]) => '### ' + (t || 'Across the change') + '\n\n' +
+    return '## Recommendations\n\n' + by.map(([t, l, n]) => '### ' + (t || 'Across the change') + '\n\n' +
       // Notes are the reviewer's own Markdown (quotes, lists, code), so each stays a block of its own,
       // with a rule between it and the next so one note doesn't run into another.
       n.concat(l.length ? [l.map(line).join('\n')] : []).join('\n\n---\n\n')).join('\n\n');
