@@ -1,7 +1,10 @@
 # Diagrams
 
-Slides draw their diagrams with `diagrams.js`, vendored unchanged from
-feature-review, so both skills speak the same diagram language. A diagram is
+Slides draw their diagrams with the `diagram-kit` skill, which `serve.py`
+loads from beside this skill, so prebuild, feature-review and diagram-kit
+speak the same diagram language. Its `references/format.md` covers every
+kind (flow, states, model, journey, timeline and more); this page covers
+how slides use them. A diagram is
 data: you describe the boxes and arrows, and it does the layout. There is no
 Mermaid in the presenter, and the page works offline.
 
