@@ -491,7 +491,7 @@
       (r.principle && r.principle.name ? ' _(' + oneLine(r.principle.name) + (r.principle.title ? ', ' + r.principle.title : '') + ')_' : '') +
       (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '');
     // One list per group under its title: the reviewer's own notes first, then the recommendations.
-    return by.map(([t, l, n]) => '**' + (t || 'Across the change') + '**\n\n' + n.map((x) => '- ' + oneLine(x)).concat(l.map(line)).join('\n')).join('\n\n');
+    return '**Recommendations**\n\n' + by.map(([t, l, n]) => '_' + (t || 'Across the change') + '_\n\n' + n.map((x) => '- ' + oneLine(x)).concat(l.map(line)).join('\n')).join('\n\n');
   };
 
   // Feature checks: behaviour the agent thinks is worth confirming. The reviewer marks each one
