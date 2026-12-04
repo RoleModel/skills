@@ -3,9 +3,9 @@ name: prebuild
 description: >
   Run a pre-build session on a Linear card before implementation starts. The
   card owner and a teammate go through a short browser presenter together.
-  Each slide pairs context Claude has verified (a diagram, plus facts with
-  file or card refs) with one pointed question, and gives the team a board for
-  notes and whiteboard photos. Depth scales with the card's estimate. Afterwards
+  Each slide turns one gap Claude verified in the card or code into one
+  pointed question, with a diagram only where one helps, and gives the team a
+  board for notes and whiteboard photos. Depth scales with the card's estimate. Afterwards
   Claude writes a short summary of decisions and open questions, and posts it
   to Linear only if asked. This is the teammate stage after brave-breakdown.
   Trigger when someone runs `/prebuild <ISSUE-ID>`, or says "prebuild this",
@@ -20,9 +20,9 @@ metadata:
 # Pre-build session
 
 This skill gets two people talking about the same task, using real information.
-Claude does the homework, and each slide gives that homework a diagram, a few
-facts and one question. The team discusses it and writes on the board. Keep
-text short and prefer diagrams. Never hand the team a document to read.
+Claude does the homework, and each slide turns one thing it found into one
+question. The team discusses it and writes on the board, which sits right
+under the question. Keep text short. Never hand the team a document to read.
 
 Usage: `/prebuild <ISSUE-ID> [--assist interviewer|nudge|strawman] [--async]`
 
@@ -47,8 +47,8 @@ card's description and comments.
 - Skip questions it already answers, and shorten the explain-back to "Built
   from your breakdown: <approach in a sentence>. Still right?", plus the
   Assumed and Gaps lists from Explain it back.
-- Its scope, approach and estimate become `constraint` facts
-  (`"ref": "BRAVE breakdown"`), so the teammate can challenge them.
+- Its approach and scope become the `stance` on the slide they answer, so the
+  teammate can challenge them; its rules can be a slide's `why`.
 - Its risks and open questions go on their boards as `notes` marked Open.
   They're the owner's own words, so this is allowed even in `interviewer` mode.
 - Spend prep on what it missed: stale card text, hidden reach, colliding
@@ -61,9 +61,9 @@ card's description and comments.
 | Size | Session |
 |---|---|
 | 1–2 pts | No session. Ask "Anything surprising here?" in chat, then stop. |
-| 4 pts | Picture, Approach, Done when |
-| 8 pts | + Scope, Risks, Dependencies |
-| 16–32 pts or `Epic` | All six slides, with fuller diagrams. Consider splitting the card. |
+| 4 pts | Picture + up to 2 question slides |
+| 8 pts | Picture + up to 4 |
+| 16–32 pts or `Epic` | Picture + up to 6. Consider splitting the card. |
 | No estimate | Ask the owner to size it first. |
 
 The owner may move the tier up or down by one. Record their reason.
@@ -86,49 +86,48 @@ Draw anything you assumed dashed (`┄` in text). Under the diagram, add up to
 three bullets each, and leave a list out when it's empty:
 - **Assumed:** what the summary relies on that neither the card nor the
   code confirms, e.g. "Archiving can be undone (the card doesn't say)".
-- **Gaps so far:** facts prep found that could change the plan (a `gap` in
+- **Gaps so far:** what prep found that could change the plan (see `why` in
   `references/deck.md`), each with its ref.
 
 Ask: "Is this the task, and are the assumptions right?" Correct it until they
-agree. A corrected assumption becomes a `constraint` fact, one still unsure
-becomes an Open note, and each gap carries into the deck as a `gap` fact.
+agree. A corrected assumption can become a `why` where a question depends on
+it, one still unsure becomes an Open note, and each gap is a candidate for a
+question slide.
 
 ### Build the deck
 Make the session folder `~/.prebuild/<ISSUE-ID>/` and write `deck.json` to it.
 Read `references/deck.md` for the format before writing it.
 
-Slides, in order (include the ones the tier calls for):
-
-| id | Topic | Context to show | `board` |
-|---|---|---|---|
-| `picture` | The task in one picture | The corrected explain-back diagram, before and after | `stickies` (corrections) |
-| `approach` | Approach | The files and classes that change, and the existing pattern it follows | `stickies` |
-| `scope` | Scope | The affected areas, with the boundary drawn | `columns` In / Out |
-| `done` | Done when | Specs and screens touched, plus the acceptance criteria | `stickies` |
-| `risks` | Risks and edge cases | Messy or legacy data, shared code, ordering, scale | `risks` |
-| `deps` | Dependencies | Related cards and what must land first | `stickies` |
+Slides, in order:
+1. **`picture`**: the task in one picture. The corrected explain-back
+   diagram, before and after, with a `stickies` board for corrections. No
+   `why`.
+2. **Question slides**, one per gap, most plan-changing first, up to the
+   cap. Find gaps by checking approach, scope, done when, risks and edge
+   cases, and dependencies; these find questions but never name slides.
+   `board`: `columns` to sort things (In / Out), `risks` to rate them,
+   otherwise `stickies`.
 
 Rules for slides:
-- **One question per slide.** Point it at the evidence, e.g. "Which of these…",
+- **No gap, no slide.** Every question slide has a `why`: a gap, or a
+  constraint the question depends on. Fewer gaps than the cap means fewer
+  slides; tell the owner, and offer to skip the session if there are none.
+- **One question per slide.** Point it at the `why`, e.g. "Which of these…",
   "What breaks if…". Never ask anything as vague as "Any thoughts on scope?".
-- **A diagram on every slide** where there's something to draw. Read
-  `references/diagrams.md` before writing the first one, and render-check
-  every slide with its `diagramCheck()` before showing the owner the deck.
-- **Facts:** two to four per slide, each verified and with a `ref`, tagged
-  `gap`, `constraint` or `context` (see `references/deck.md`). Aim for a gap
-  per slide; if prep finds none anywhere, tell the owner.
-- **No prose paragraphs.** If something needs explaining, it belongs in the
-  diagram.
+- **A diagram only when it earns its place** ("When to draw one" in
+  `references/diagrams.md`; read it first). Most question slides have none;
+  `picture` always does. Render-check each with `diagramCheck()`.
+- **No fact lists or prose.** Background no question needs stays out.
 
 ### Assist level
 Use `--assist` if given. Otherwise use `assist:` from `~/.claude/prebuild.yml`.
 If neither is set, use `interviewer`.
-- **`interviewer`** (default): facts and diagrams only. No opinions, and
-  nothing pre-filled on the boards.
+- **`interviewer`** (default): verified findings and diagrams only. No
+  opinions, and nothing pre-filled on the boards.
 - **`nudge`**: one hidden "Did you consider…" hint per slide (`consider`).
 - **`strawman`**: draft answers on the boards for the team to keep, edit or
   delete (`seed`).
-- At any level, the owner's own breakdown can go on as real `notes`.
+- At any level, the owner's own words can go on as `stance` and `notes`.
 
 ### Owner reviews the deck
 Show the owner a short list of the slides (topic, question, a one-line summary
