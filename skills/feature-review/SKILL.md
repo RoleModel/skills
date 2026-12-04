@@ -227,7 +227,7 @@ build adds to its comments as a label. Your comments are a starting point:
 add recommendations for anything else the reviewer should decide, with or
 without comments behind them. A recommendation can
 carry `visuals` (any diagram kind), `checks` (ids of feature checks it bears
-on, which then show on it with their Looks right / Concern buttons; a concern
+on, which then show on it with their Looks right / Raise buttons; a concern
 says yes to it), and a `principle` (the section of a shared guide it rests on,
 copied into the page for the reviewer to read).
 Inside a recommendation the reviewer can also accept, edit or dismiss each

@@ -17,7 +17,7 @@ submit did.
   own progress (checks done, recommendations decided, lines read).
 - **Checks** read as how the app behaves now, lettered A, B, C within each
   group. One flagged `concern` is a tinted callout with a **Potential concern**
-  badge above it and its `note` as "Concern: ...", indented with the text.
+  badge above it and its `note` under the text, indented with it.
   Plain checks carry no label. A walkthrough step's screens sit, folded, with
   its checks.
 - **Step and section titles are one word** (Story, Checks, Shape, Description,

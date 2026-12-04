@@ -1134,12 +1134,12 @@
       const k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
       return '<div class="chk ' + (k.s || '') + (fl ? ' flag fl-' + fl : '') + (lettered ? ' lettered' : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
         '<button type="button" data-chk="ok" class="' + (k.s === 'ok' ? 'on' : '') + '">Looks right</button>' +
-        '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '">Concern</button>' +
+        '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '" title="Raise a concern about this behaviour">Raise</button>' +
 '</div>' +
         // The badge sits above the check, so a flagged one reads as different before it is read.
         (fl ? '<div class="chkbadge">' + FLAG[fl].icon + FLAG[fl].label + '</div>' : '') +
         '<div class="chktext">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
-        (fl && c.note ? '<div class="chkflag md"><b>Concern:</b> ' + mdHtml(c.note) + '</div>' : '') +
+        (fl && c.note ? '<div class="chkflag md">' + mdHtml(c.note) + '</div>' : '') +
         (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
         (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +
           '" title="Open beside the checks"><span class="verb">Open </span>' + esc(c.open) + '</a>' +

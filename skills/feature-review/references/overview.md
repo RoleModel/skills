@@ -104,7 +104,7 @@ about: an empty section is better than filler.
   potential problem `"flag": "concern"` and say what's wrong in `note`, kept
   apart from the statement the way `how` is ("note": "Nothing stops the second
   tab from saving over the placed order"). The page shows a **Potential
-  concern** badge above it and the note as "Concern: ...". Usually pair it
+  concern** badge above it and the note under the text. Usually pair it
   with a recommendation that names the fix. Don't flag what's merely good.
   Keep flags rare, so the callouts stand out. (Older guides used `kind`
   `"does"`/`"should"`; `should` still shows as a concern.) Never describe
@@ -117,7 +117,7 @@ about: an empty section is better than filler.
   `text` (Markdown, product language, no code) and optional `how` (steps to
   check in the app, as a person would: "Open the order in two tabs, place it in
   one, edit it in the other"). Leave out `path`: the file behind a check is a
-  code detail, and the recommendations link to it. The reviewer marks each **Looks right** or **Concern**;
+  code detail, and the recommendations link to it. The reviewer marks each **Looks right** or **Raise**;
   concerns and their notes are added to the review summary when it is posted.
   With the app running (`review-app.cjs`, SKILL.md), give a check `open`, the
   app path to try it on (`"/plans"`), and `as`, the email of the `--as` user to

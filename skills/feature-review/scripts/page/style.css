@@ -844,15 +844,16 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 /* Flagged checks are callouts: the ones most worth a look. Plain checks stay plain. */
 .chk.flag{border-top:0;margin:10px 0;padding:14px 16px;border-radius:6px}
 .chk.fl-concern{background:color-mix(in srgb,var(--warn) 11%,transparent)}
-.chkbadge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;gap:5px;align-items:center;padding:2px 8px;border-radius:4px;
-  font:600 12.5px var(--sans);color:var(--warn);background:color-mix(in srgb,var(--warn) 18%,transparent);margin-bottom:6px}
+.chkbadge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;gap:5px;align-items:center;font:600 13px var(--sans);color:var(--warn);margin-bottom:2px}
 .chk.flag .chkbtns{grid-row:1 / span 2}
-.chkflag{grid-column:1;font:15px/1.5 var(--sans);color:var(--ink-2)}
-.chkflag b{font-weight:600}
+#overviewview .chkflag.md,#recsview .chkflag.md,.chkflag{grid-column:1;font:15px/1.5 var(--sans);color:var(--ink-2)}
 .chkflag>p{display:inline;margin:0}
 /* A lettered check's notes line up with its text, not its letter. */
 .chkltr{width:22px;min-width:0}
-.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
+.chk.lettered .chkbadge,.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
+.chk.lettered .chknote{grid-column:1;width:calc(100% - 32px);box-sizing:border-box}
+/* Plain lettered checks take the callout's inset, so every letter sits in one column. */
+.chk.lettered{padding-left:16px;padding-right:16px}
 
 /* Story steps: words across the top (links on the right), then the pictures, centred at one size. */
 .cxsteps .cxbody,.cxsteps .cxstep.novis .cxbody{display:flex;flex-direction:column;gap:16px;align-items:stretch}

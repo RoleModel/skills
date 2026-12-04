@@ -20,7 +20,7 @@ The page is typeset, not boxed. Keep to these when changing it:
   Source Sans 3 for the interface (header, sidebar, buttons, tables, metadata,
   tabular figures), JetBrains Mono for code and paths, ligatures off.
 - **Colour has meaning or it is ink.** One link blue; green and red for added
-  and removed (and Looks right / Concern); amber for "look here". A
+  and removed (and Looks right / Raise); amber for "look here". A
   recommendation's kind colours its top rule and label (bugs and risks red,
   questions blue, design and tests amber) until it is decided. Labels are
   sentence case in the sans, never uppercase with tracking. Words, not icons:
