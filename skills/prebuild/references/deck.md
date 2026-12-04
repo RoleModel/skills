@@ -44,7 +44,7 @@ while a session is running.
   board's notes are saved under it, so don't rename it mid-session.
 - `topic`: the slide's short name.
 - `question`: one question, pointed at the evidence on the slide.
-- `diagram`: optional. A `diagrams.js` object; see `diagrams.md`.
+- `diagram`: optional. A diagram-kit diagram; see `diagrams.md`.
 - `facts`: two to four. Each is `{text, ref, kind}`.
 - `board`: what the team writes on.
   - `stickies`: a plain list

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
+import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -11,11 +13,29 @@ SKILL_DIR = Path(__file__).resolve().parent
 WRITE_LOCK = threading.Lock()
 PHOTO_PATH = re.compile(r"/photos/([\w-]+\.jpg)")
 BOARD_PATH = re.compile(r"/whiteboards/([\w-]+(?:\.seed)?\.excalidraw)")
-SKILL_SCRIPTS = {"/diagrams.js", "/whiteboard.js"}
+SKILL_SCRIPTS = {"/whiteboard.js"}
+KIT_FILES = {"/diagrams.js": "text/javascript; charset=utf-8", "/diagrams.css": "text/css; charset=utf-8"}
 MAX_BOARD_BYTES = 5_000_000
 
 
-def build_handler(session, port):
+def find_diagram_kit():
+    """The diagram-kit skill draws the slides' diagrams and must be installed beside this one.
+
+    Prefers $DIAGRAM_KIT_DIR, then the kit next to this skill's real folder (same checkout, so the
+    versions match), then next to the folder it was loaded through, then the usual skill folders.
+    """
+    home = Path.home()
+    tries = [os.environ.get("DIAGRAM_KIT_DIR"), SKILL_DIR.parent / "diagram-kit", Path(__file__).absolute().parent.parent / "diagram-kit",
+             home / ".claude/skills/diagram-kit", home / ".agents/skills/diagram-kit"]
+    for t in filter(None, tries):
+        if (Path(t) / "scripts/diagrams.js").is_file():
+            return Path(t) / "scripts"
+    sys.exit("prebuild needs the diagram-kit skill, and it is not installed. Install diagram-kit from the same skills\n"
+             "repository as prebuild (it sits beside it in skills/), or set DIAGRAM_KIT_DIR to its folder. Looked in:\n  "
+             + "\n  ".join(str(t) for t in tries if t))
+
+
+def build_handler(session, port, kit):
     hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
     origins = {f"http://{host}" for host in hosts}
 
@@ -42,6 +62,8 @@ def build_handler(session, port):
             self.path = urlsplit(self.path).path
             if self.path in ("/", "/index.html"):
                 return self.reply(200, "text/html; charset=utf-8", (SKILL_DIR / "presenter.html").read_bytes())
+            if self.path in KIT_FILES:
+                return self.reply(200, KIT_FILES[self.path], (kit / self.path[1:]).read_bytes())
             if self.path in SKILL_SCRIPTS:
                 return self.reply(200, "text/javascript; charset=utf-8", (SKILL_DIR / self.path[1:]).read_bytes())
             if self.path == "/board.json" and not (session / "board.json").exists():
@@ -115,11 +137,12 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
 
+    kit = find_diagram_kit()
     session = Path(args.session_dir).expanduser().resolve()
     (session / "photos").mkdir(parents=True, exist_ok=True)
     (session / "whiteboards").mkdir(exist_ok=True)
     print(f"http://localhost:{args.port}/  ({session})", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", args.port), build_handler(session, args.port)).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", args.port), build_handler(session, args.port, kit)).serve_forever()
 
 
 if __name__ == "__main__":
