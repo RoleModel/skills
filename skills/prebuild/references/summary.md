@@ -10,10 +10,8 @@ _<tier> · <live with <names> | async>_
 <corrected task diagram>
 ```
 
-**Approach**
-- <step, in order>
-
-**In scope:** <items> · **Out of scope:** <items>
+**Decisions**
+- <slide topic>: <what the team settled>
 
 **Done when**
 - [ ] <check>
@@ -25,6 +23,8 @@ _<tier> · <live with <names> | async>_
 - <question>
 ````
 
+- One **Decisions** bullet per slide that settled something. Include **Done
+  when** and **Risks** only when a slide surfaced them.
 - Use plain bullets for every list. The only exception is **Done when**, which
   uses checkboxes because people tick it off. Never use numbered lists.
 - Mark anything that came from Granola rather than the board as *(from

@@ -99,9 +99,10 @@
   .pb-link { border: 0; padding: 4px 2px; color: var(--ink-3); }
   .pb-link:hover { color: var(--ink); }
 
-  /* Header holds the card; the slides sit in the footer as a rail of underlined steps. */
+  /* The header holds the card; the stepper under it holds the slides. Both stay pinned. */
+  .pb-top { position: sticky; top: 0; z-index: 20; background: var(--paper); }
   .pb-header {
-    position: sticky; top: 0; z-index: 20; background: var(--paper); border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
     display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding: 12px 28px;
   }
   .pb-id { min-width: 0; flex: 0 1 auto; display: flex; align-items: baseline; gap: 12px; }
@@ -112,17 +113,40 @@
   .pb-saved { font-size: 13px; color: var(--ink-3); transition: opacity .2s; }
   .pb-saved.is-busy { opacity: .5; }
 
-  .pb-rail { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; gap: 2px; flex-wrap: wrap; }
-  .pb-rail button {
-    border: 0; border-radius: 0; background: none; cursor: pointer; display: flex; align-items: baseline; gap: 6px;
-    padding: 6px 8px; font: 500 13.5px/1.2 var(--sans); color: var(--ink-3); box-shadow: inset 0 -2px 0 transparent;
+  .pb-stepper { display: flex; align-items: center; gap: 16px; padding: 10px 28px; border-bottom: 1px solid var(--rule); }
+  .pb-steps { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; list-style: none; margin: 0; padding: 0; }
+  .pb-steps li { display: flex; align-items: center; min-width: 0; }
+  .pb-steps li + li::before { content: ""; flex: none; width: 32px; height: 1px; margin: 0 6px; background: var(--rule-2); }
+  .pb-steps li.touched + li::before { background: var(--ink-3); }
+  .pb-steps button {
+    display: flex; align-items: center; gap: 8px; padding: 4px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+    font: 500 13.5px/1.2 var(--sans); color: var(--ink-3); white-space: nowrap;
   }
-  .pb-rail button:hover { color: var(--ink); }
-  .pb-rail .rn { font-variant-numeric: tabular-nums; font-weight: 400; }
-  .pb-rail li.touched .rn { color: var(--pos); }
-  .pb-rail li.has-open .rn { color: var(--warn); }
-  .pb-rail li.current button { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
-  .pb-rail li.sep { width: 1px; height: 18px; background: var(--rule); margin: 0 6px; }
+  .pb-steps button:hover { color: var(--ink); }
+  .pb-steps .num {
+    position: relative; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+    border: 1px solid var(--rule-2); font: 600 12px/1 var(--sans); font-variant-numeric: tabular-nums; transition: background .15s, border-color .15s;
+  }
+  .pb-steps li.touched .num { border-color: var(--ink-3); color: var(--ink-2); }
+  .pb-steps li.has-open .num::after {
+    content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--warn); box-shadow: 0 0 0 2px var(--paper);
+  }
+  .pb-steps li.current button { color: var(--ink); }
+  .pb-steps li.current .num { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .pb-steps button { position: relative; }
+  .pb-steps .t { max-width: 0; overflow: hidden; opacity: 0; transition: max-width .25s var(--ease), opacity .2s; }
+  .pb-steps li.current .t { max-width: 220px; opacity: 1; }
+  /* Other steps name themselves in a tooltip, so hovering the stepper never shifts it. */
+  .pb-steps li:not(.current) .t {
+    position: absolute; top: calc(100% + 8px); left: 50%; z-index: 40; max-width: none; overflow: visible; padding: 5px 10px; border-radius: 6px;
+    background: var(--ink); color: var(--paper); font: 500 12.5px/1.2 var(--sans); pointer-events: none;
+    transform: translate(-50%, -4px); transition: opacity .15s, transform .15s var(--ease);
+  }
+  .pb-steps li:not(.current) .t::before {
+    content: ""; position: absolute; bottom: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-bottom-color: var(--ink);
+  }
+  .pb-steps li:not(.current) button:hover .t, .pb-steps li:not(.current) button:focus-visible .t { opacity: 1; transform: translate(-50%, 0); transition-delay: .12s; }
 
   .pb-setwrap { position: relative; display: inline-flex; }
   .pb-setpanel {
@@ -140,18 +164,50 @@
   .pb-seg button:hover { color: var(--ink); }
   .pb-seg button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
 
-  .pb-footer {
-    position: sticky; bottom: 0; z-index: 20;
-    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
-    padding: 12px 28px; background: var(--paper); border-top: 1px solid var(--rule);
-  }
-  .pb-next { justify-self: end; }
-  .pb-nav { display: flex; align-items: center; gap: 10px; }
-  .pb-key-hint { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
-
-  /* The slide: a serif question, then figure, facts and board, separated by space and hairlines. */
+  /* The slide is a stage: why we're asking, a large centred question at a fixed height, the owner's stance,
+     then the diagram (when there is one) and the notes. The note composer is pinned to the bottom, so it never moves either. */
   .pb-main { flex: 1; width: 100%; max-width: var(--width); margin: 0 auto; padding: 36px 28px 56px; }
+  .pb-main.is-slide { max-width: 1240px; padding-bottom: 190px; }
+  .pb-stage { display: flex; flex-direction: column; align-items: center; padding-top: 9vh; text-align: center; }
+  .pb-stage .pb-why {
+    min-height: 30px; justify-content: center; align-items: center; margin: 0 0 22px; padding: 4px 14px; border: 0; border-radius: 999px;
+    background: var(--warn-wash); font-size: 14.5px;
+  }
+  .pb-stage .pb-why::before { content: "Why we're asking"; font: 600 11px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--warn); }
+  .pb-stage .pb-why.is-empty { visibility: hidden; }
+  .pb-stage .pb-question { margin: 0 0 16px; max-width: 21em; font-size: 44px; line-height: 1.15; }
+  .pb-stage .pb-stance { margin: 0 0 26px; font-size: 20px; }
+  .pb-stage .pb-consider { margin: -16px 0 32px; }
+  .pb-middle { width: 100%; max-width: 1100px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .pb-figure { width: 100%; padding: 12px 18px 10px; border: 1px solid var(--rule-2); border-radius: 10px; text-align: left; }
+  .pb-figure .pb-block-head { margin-bottom: 4px; }
+  .pb-figure .dsvg { display: block; width: auto; max-width: 100%; max-height: 40vh; margin: 0 auto; }
+  .pb-stage .pb-board, .pb-stage .pb-whiteboard { width: 100%; max-width: 720px; text-align: left; }
+  .pb-stage .pb-board { margin-bottom: 0; }
+  .pb-no-notes { margin: 0; padding: 10px 0; color: var(--ink-3); font-size: 14px; border-bottom: 1px solid var(--rule); }
+  .pb-stage .pb-whiteboard .pb-excalidraw { height: max(380px, 60vh); }
+
+  .pb-pin {
+    position: fixed; left: 50%; bottom: 0; z-index: 30; transform: translateX(-50%); width: min(760px, 92vw); padding: 14px 20px 22px;
+    background: linear-gradient(to top, var(--paper) 75%, transparent);
+  }
+  .pb-pin[hidden] { display: none; }
+  .pb-pin .pb-composer { margin-top: 0; border-radius: 10px; box-shadow: 0 8px 24px -12px rgb(0 0 0 / .5); }
+  .pb-pin .pb-add { font-size: 17px; }
+  .pb-pin-bar { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 6px; }
+  .pb-notes-chip {
+    margin-right: auto; padding: 3px 10px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--paper); cursor: pointer;
+    font: 600 12.5px/1.3 var(--sans); color: var(--ink-2); transition: background .3s, color .3s, border-color .3s;
+  }
+  .pb-notes-chip:hover { color: var(--ink); border-color: var(--ink-3); }
+  .pb-notes-chip[hidden] { display: none; }
+  .pb-notes-chip.is-pulsing { background: var(--ink); border-color: var(--ink); color: var(--paper); transition: none; }
   .pb-step { margin: 0 0 6px; font: 500 13.5px/1.3 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .pb-why {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+    margin: 0 0 10px; padding-left: 10px; border-left: 2px solid var(--warn); font: 15px/1.45 var(--sans); color: var(--ink-2);
+  }
+  .pb-why code { font: 12.5px/1.4 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
   .pb-question {
     margin: 0 0 28px; max-width: 34em; font: 600 26px/1.25 var(--serif); letter-spacing: -.01em; text-wrap: balance;
     font-variant-numeric: oldstyle-nums;
@@ -220,27 +276,20 @@
   .dk.changed i { border-color: var(--warn); background: var(--warn-wash); }
   .dk.removed i { border-color: var(--neg); border-style: dashed; }
 
-  /* Facts: the group's label sits over a rule whose weight and colour say what kind it is. */
-  .pb-fact-group[data-kind="gap"] { border-top: 2px solid var(--warn); }
-  .pb-fact-group[data-kind="gap"] .pb-label { color: var(--warn); }
-  .pb-fact-group[data-kind="constraint"] { border-top: 2px solid var(--ink); }
-  .pb-fact-group[data-kind="constraint"] .pb-label { color: var(--ink); }
+  .pb-open-block { border-top: 2px solid var(--warn); }
+  .pb-open-block .pb-label { color: var(--warn); }
   .pb-count { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .pb-facts { margin: 0; padding: 0; list-style: none; }
-  .pb-fact {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 20px;
-    padding: 7px 0; border-bottom: 1px solid var(--rule); font: 16px/1.5 var(--serif);
-  }
-  .pb-fact:last-child { border-bottom: 0; }
-  .pb-fact code { flex: none; max-width: 45%; color: var(--ink-3); text-align: right; overflow-wrap: anywhere; }
-  [data-kind="context"] .pb-fact { color: var(--ink-2); }
+  .pb-stance { margin: -14px 0 28px; max-width: var(--measure); font: italic 18px/1.5 var(--serif); color: var(--ink-2); }
+  .pb-stance .pb-meta { margin-left: 8px; font-style: normal; }
   .pb-consider { margin: 0 0 28px; font-size: 14px; }
   .pb-consider summary { cursor: pointer; color: var(--ink-3); }
   .pb-consider summary:hover { color: var(--ink); }
   .pb-consider p { margin: 8px 0 0; max-width: var(--measure); font: italic 16px/1.5 var(--serif); color: var(--ink-2); }
 
   /* Boards: notes are rows of type between hairlines, not cards. */
-  .pb-board { margin-bottom: 0; }
+
+  .pb-board { margin-bottom: 40px; padding-top: 0; border-top: 0; }
+  .pb-board .pb-item .pb-grow { font-size: 16.5px; }
   .pb-columns { display: grid; gap: 20px 28px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
   .pb-column > .pb-label { padding-bottom: 6px; border-bottom: 1px solid var(--rule-2); }
   .pb-column[data-tone="good"] > .pb-label { color: var(--pos); border-bottom: 2px solid var(--pos); }
@@ -373,17 +422,17 @@
   }
 
   @media (max-width: 1100px) {
-    .pb-rail .rn + .rt { display: none; }
-    .pb-rail li.current .rt { display: inline; }
+    .pb-steps li + li::before { width: 16px; }
+    .pb-stage .pb-question { font-size: 38px; }
   }
   @media (max-width: 760px) {
     .pb-main { padding: 24px 16px 36px; }
-    .pb-question { font-size: 21px; }
-    .pb-header, .pb-footer { padding: 10px 16px; }
-    .pb-progress, .pb-key-hint, .pb-saved { display: none; }
-    .pb-rail li.current .rn + .rt { display: none; }
-    .pb-fact { flex-direction: column; gap: 2px; }
-    .pb-fact code { max-width: none; text-align: left; }
+    .pb-question, .pb-stage .pb-question { font-size: 26px; }
+    .pb-stage { padding-top: 6vh; }
+    .pb-header, .pb-stepper { padding: 10px 16px; }
+    .pb-progress, .pb-saved { display: none; }
+    .pb-steps li + li::before { width: 8px; margin: 0 2px; }
+    .pb-steps li.current .t { display: none; }
     .pb-actions { opacity: 1; }
   }
 </style>
@@ -396,6 +445,7 @@
 </script>
 </head>
 <body>
+<div class="pb-top">
 <header class="pb-header">
   <div class="pb-id">
     <h1 class="pb-issue" id="issue">Loading…</h1>
@@ -419,19 +469,20 @@
     </div>
   </div>
 </header>
+<nav class="pb-stepper" aria-label="Slides">
+  <button class="pb-btn" id="back" title="Back (←)">Back</button>
+  <ol class="pb-steps" id="dots"></ol>
+  <button class="pb-btn primary" id="next" title="Next (→)">Next</button>
+</nav>
+</div>
 <main class="pb-main" id="main"></main>
-<footer class="pb-footer">
-  <span class="pb-nav"><button class="pb-btn" id="back">Back</button><span class="pb-key-hint">or press <kbd>←</kbd> <kbd>→</kbd></span></span>
-  <ol class="pb-rail" id="dots" aria-label="Slides"></ol>
-  <span class="pb-nav pb-next"><button class="pb-btn primary" id="next">Next</button></span>
-</footer>
+<div class="pb-pin" id="pin" hidden></div>
 <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
 
 <script src="diagrams.js"></script>
 <script src="whiteboard.js"></script>
 <script type="module">
 const LEVELS = ["", "L", "M", "H"];
-const FACT_KINDS = [["gap", "Gaps"], ["constraint", "Constraints"], ["context", "Context"]];
 let deck, board, saveTimer, freshId;
 let slides = [];
 let index = 0;
@@ -626,18 +677,11 @@ function expandButton(d) {
 }
 
 function renderContext(slide) {
+  const { why, stance } = slide;
   return [
-    slide.diagram && block(slide.diagram.title || "Diagram", expandButton(slide.diagram), renderDiagram(slide.diagram)),
-    ...FACT_KINDS.map(([kind, heading]) => {
-      const facts = (slide.facts || []).filter(f => (FACT_KINDS.some(([k]) => k === f.kind) ? f.kind : "context") === kind);
-      if (!facts.length) return null;
-      const group = block(heading, el("span", { className: "pb-count", textContent: String(facts.length) }),
-        el("ul", { className: "pb-facts" }, facts.map(f =>
-          el("li", { className: "pb-fact" }, el("span", { textContent: f.text }), f.ref && el("code", { textContent: f.ref })))));
-      group.classList.add("pb-fact-group");
-      group.dataset.kind = kind;
-      return group;
-    }),
+    el("p", { className: why ? "pb-why" : "pb-why is-empty" }, why && el("span", { textContent: why.text }), why?.ref && el("code", { textContent: why.ref })),
+    el("h2", { className: "pb-question", textContent: slide.question }),
+    stance && el("p", { className: "pb-stance" }, stance.text, stance.from && el("span", { className: "pb-meta from", textContent: stance.from })),
     slide.consider && el("details", { className: "pb-consider" },
       el("summary", { textContent: "Did you consider…" }), el("p", { textContent: slide.consider })),
   ];
@@ -801,6 +845,8 @@ function renderColumn(slide, col, tone) {
     freshId = note.id;
     const item = renderItem(slide, note);
     list.append(item);
+    list.parentElement?.querySelector(".pb-no-notes")?.remove();
+    syncNotesChip(true);
     autosize(item.querySelector(".pb-grow"));
     freshId = null;
     added.classList.remove("is-showing");
@@ -814,11 +860,32 @@ function renderColumn(slide, col, tone) {
   noteKind.addEventListener("click", () => { setKind(false); add.focus(); });
   questionKind.addEventListener("click", () => { setKind(true); add.focus(); });
   addButton.addEventListener("click", () => { commit(); add.focus(); });
-  const label = col === GENERAL ? "General notes" : col;
+  const label = col === GENERAL ? "Notes" : col;
   const column = el("div", { className: "pb-column" }, label && el("p", { className: "pb-label", textContent: label }), list, composer);
   if (tone) column.dataset.tone = tone;
   return column;
 }
+
+// A note added while the list is off screen would seem to vanish, so the pinned bar counts them and points the way.
+let notesChip = null;
+let chipPulse = null;
+function syncNotesChip(pulse = false) {
+  if (!notesChip || !notesChip.chip.isConnected) return;
+  const { slide, chip, target, pin } = notesChip;
+  const count = slideState(slide).notes.filter(n => !n.draft).length;
+  const box = target.getBoundingClientRect();
+  const below = box.bottom > pin.getBoundingClientRect().top + 8;
+  const above = box.bottom < document.querySelector(".pb-top").getBoundingClientRect().bottom + 40;
+  chip.hidden = !count || !(below || above);
+  chip.textContent = `${above && !below ? "↑" : "↓"} ${count} ${count === 1 ? "note" : "notes"}`;
+  if (pulse && !chip.hidden) {
+    chip.classList.add("is-pulsing");
+    clearTimeout(chipPulse);
+    chipPulse = setTimeout(() => chip.classList.remove("is-pulsing"), 450);
+  }
+}
+addEventListener("scroll", () => syncNotesChip(), { passive: true });
+addEventListener("resize", () => syncNotesChip());
 
 function renderBoard(slide, focusCol) {
   const target = document.getElementById("board");
@@ -827,23 +894,43 @@ function renderBoard(slide, focusCol) {
   const addPhoto = el("button", { className: "pb-link", textContent: "Add photo" });
   addPhoto.addEventListener("click", () => pickPhoto(slide));
   const photos = slideState(slide).photos;
+  const pin = document.getElementById("pin");
+  const adds = () => [...target.querySelectorAll(".pb-add"), ...pin.querySelectorAll(".pb-add")];
   const drafts = target.dataset.slide === slide.id
-    ? new Map([...target.querySelectorAll(".pb-add")].map(add => [add.dataset.col, add.draft()]))
+    ? new Map(adds().map(add => [add.dataset.col, add.draft()]))
     : new Map();
   target.dataset.slide = slide.id;
-  target.replaceChildren(
-    el("div", { className: "pb-block-head" }, el("p", { className: "pb-label", textContent: "Notes" }), addPhoto),
+  const columnsBoard = slide.board === "columns";
+  target.replaceChildren(...[
+    !columnsBoard && el("div", { className: "pb-block-head" }, el("p", { className: "pb-label", textContent: "Notes" }), addPhoto),
     el("div", { className: "pb-block-body" },
       el("div", { className: `pb-columns pb-${slide.board || "stickies"}` }, columns.map((c, i) => renderColumn(slide, c, tones[i]))),
       slide.board === "columns" && el("div", { className: "pb-general" }, renderColumn(slide, GENERAL)),
       photos.length > 0 && el("div", { className: "pb-photos" }, photos.map((name, i) =>
         el("a", { href: `photos/${name}`, target: "_blank", rel: "noopener", title: "Open full size" },
           el("img", { src: `photos/${name}`, alt: `Whiteboard photo ${i + 1}` }))))),
-  );
+  ].filter(Boolean));
   freshId = null;
-  target.querySelectorAll(".pb-add").forEach(add => { if (drafts.has(add.dataset.col)) add.restore(drafts.get(add.dataset.col)); });
+  const generalLabel = target.querySelector(".pb-general .pb-label");
+  if (columnsBoard && generalLabel) generalLabel.replaceWith(el("div", { className: "pb-block-head" }, generalLabel.cloneNode(true), addPhoto));
+  // The loose notes (the only list, or General under columns) get the composer pinned to the bottom; columns keep their own.
+  const wb = el("button", { className: "pb-link pb-wb-toggle", type: "button",
+    textContent: whiteboardPanels.get(slide.id)?.hidden === false ? "Hide whiteboard" : "Whiteboard" });
+  wb.addEventListener("click", () => toggleWhiteboard(slide));
+  const loose = columnsBoard ? target.querySelector(".pb-general") : target;
+  const single = loose?.querySelector(".pb-composer");
+  const list = loose?.querySelector(".pb-items");
+  if (single && !list.children.length) list.after(el("p", { className: "pb-no-notes", textContent: "No notes yet" }));
+  const chip = el("button", { className: "pb-notes-chip", type: "button", hidden: true });
+  chip.addEventListener("click", () => (list?.lastElementChild || target).scrollIntoView({ behavior: "smooth", block: "center" }));
+  pin.replaceChildren(...[single, el("div", { className: "pb-pin-bar" }, chip, wb)].filter(Boolean));
+  notesChip = { slide, chip, target, pin };
+  syncNotesChip();
+  pin.hidden = false;
+  adds().forEach(add => { if (drafts.has(add.dataset.col)) add.restore(drafts.get(add.dataset.col)); });
   target.querySelectorAll(".pb-grow").forEach(autosize);
-  if (focusCol !== undefined) target.querySelector(`.pb-add[data-col="${focusCol ?? ""}"]`)?.focus();
+  pin.querySelectorAll(".pb-grow").forEach(autosize);
+  if (focusCol !== undefined) adds().find(add => add.dataset.col === String(focusCol ?? ""))?.focus();
 }
 
 const EXCALIDRAW = "https://esm.sh/@excalidraw/excalidraw@0.17.6?deps=react@18.3.1,react-dom@18.3.1";
@@ -865,7 +952,7 @@ const sceneShape = elements => elements.filter(e => !e.isDeleted).map(e =>
     : [e.id, e.type, ...[e.x, e.y, e.width, e.height].map(Math.round)].join(":")).sort().join(",");
 const hasDrawing = wb => !!wb && (wb.drawn ?? (wb.shapes > 0 || wb.labels.length > 0));
 
-function renderWhiteboard(slide) {
+function renderWhiteboard(slide, original) {
   const state = slideState(slide);
   let latest = null;
   let root = null;
@@ -895,7 +982,7 @@ function renderWhiteboard(slide) {
     return true;
   };
   const seed = () => {
-    const elements = WHITEBOARD.seedFromSlide(slide, document.querySelector(".pb-diagram"));
+    const elements = WHITEBOARD.seedFromSlide(slide, original || null);
     seedShape = sceneShape(elements);
     fetch(`whiteboards/${slide.id}.seed.excalidraw`, { method: "POST", body: WHITEBOARD.file(elements) });
     return elements;
@@ -1032,7 +1119,7 @@ function renderWhiteboard(slide) {
   inlineMode.addEventListener("click", () => { setMode("inline"); save(); });
   liveMode.addEventListener("click", () => { setMode("live"); save(); });
 
-  const panel = el("section", { className: "pb-whiteboard", hidden: !hasDrawing(state.whiteboard) },
+  const panel = el("section", { className: "pb-whiteboard", hidden: true },
     el("div", { className: "pb-wb-head" },
       el("div", { className: "pb-kinds", role: "group", ariaLabel: "Whiteboard mode" }, inlineMode, liveMode),
       fullScreen),
@@ -1043,22 +1130,13 @@ function renderWhiteboard(slide) {
   return panel;
 }
 
-function renderWhiteboardRow(slide) {
-  const target = document.getElementById("whiteboard-row");
-  if (!whiteboardPanels.has(slide.id)) whiteboardPanels.set(slide.id, renderWhiteboard(slide));
-  const whiteboard = whiteboardPanels.get(slide.id);
-  const toggle = el("button", { className: "pb-link", type: "button" });
-  const showToggle = () => {
-    toggle.textContent = whiteboard.hidden ? "Open" : "Close";
-    toggle.ariaExpanded = String(!whiteboard.hidden);
-    target.classList.toggle("is-open", !whiteboard.hidden);
-  };
-  toggle.addEventListener("click", () => {
-    if (whiteboard.hidden) whiteboard.open(); else whiteboard.hidden = true;
-    showToggle();
-  });
-  showToggle();
-  target.replaceChildren(el("div", { className: "pb-block-head" }, el("p", { className: "pb-label", textContent: "Whiteboard" }), toggle), whiteboard);
+function toggleWhiteboard(slide) {
+  const panel = whiteboardPanels.get(slide.id);
+  if (!panel) return;
+  if (panel.hidden) { panel.open(); panel.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  else { panel.unmount(); panel.hidden = true; }
+  const link = document.querySelector("#pin .pb-wb-toggle");
+  if (link) link.textContent = panel.hidden ? "Whiteboard" : "Hide whiteboard";
 }
 
 function pickPhoto(slide) {
@@ -1084,12 +1162,17 @@ function pickPhoto(slide) {
 }
 
 function renderSlide(slide) {
+  const d = slide.diagram;
+  const original = d && renderDiagram(d);
+  whiteboardPanels.set(slide.id, renderWhiteboard(slide, original));
   return [
-    el("p", { className: "pb-step", textContent: `${openOnly ? "Open item" : "Step"} ${index + 1} of ${slides.length} · ${slide.topic}` }),
-    el("h2", { className: "pb-question", textContent: slide.question }),
-    ...renderContext(slide),
-    el("section", { className: "pb-block pb-wb-block", id: "whiteboard-row" }),
-    el("section", { className: "pb-block pb-board", id: "board" }),
+    el("section", { className: "pb-stage" }, ...renderContext(slide),
+      el("div", { className: "pb-middle" },
+        d && el("figure", { className: "pb-figure" },
+          el("div", { className: "pb-block-head" }, el("p", { className: "pb-label", textContent: d.title || "" }), expandButton(d)),
+          original),
+        el("section", { className: "pb-block pb-board", id: "board" }),
+        whiteboardPanels.get(slide.id))),
   ];
 }
 
@@ -1113,6 +1196,8 @@ function toMarkdown() {
     const photos = slideState(s).photos.length;
     return [
       `**${s.topic}**`,
+      `_${s.question}_`,
+      ...(s.stance ? [`- ${s.stance.from ? `${s.stance.from}'s stance` : "Stance"}: ${indent(s.stance.text)}`] : []),
       ...(notes.length ? notes.map(line) : ["- _Nothing captured_"]),
       ...(photos ? [`- _${photos} whiteboard photo${photos > 1 ? "s" : ""}_`] : []),
     ...(slideState(s).whiteboard ? [`- _Whiteboard: ${slideState(s).whiteboard.shapes} shapes (${slideState(s).whiteboard.file})_`] : []),
@@ -1157,8 +1242,7 @@ function renderReview() {
   });
   const openBlock = block("Open questions", el("span", { className: "pb-count", textContent: String(open.length) }),
     open.length ? el("ul", {}, open.map(t => el("li", { className: "is-open", textContent: t }))) : el("p", { className: "pb-empty", textContent: "None flagged" }));
-  openBlock.classList.add("pb-fact-group");
-  openBlock.dataset.kind = "gap";
+  openBlock.classList.add("pb-open-block");
   return [
     el("p", { className: "pb-step", textContent: "Wrap-up" }),
     el("h2", { className: "pb-question", textContent: openOnly && !slides.length
@@ -1188,7 +1272,9 @@ function render() {
   main.classList.remove("is-entering");
   void main.offsetWidth;
   main.classList.add("is-entering");
-  if (!onReview) { renderWhiteboardRow(slide); renderBoard(slide); }
+  main.classList.toggle("is-slide", !onReview);
+  if (onReview) document.getElementById("pin").hidden = true;
+  else renderBoard(slide);
   document.getElementById("progress").textContent = deck.issue.tier || "";
   document.getElementById("back").disabled = index === 0;
   const next = document.getElementById("next");
@@ -1201,13 +1287,13 @@ function renderDots() {
   const steps = [...slides, null].map((s, i) => {
     const state = s && slideState(s);
     const touched = state && (state.notes.some(n => !n.draft) || state.photos.length || hasDrawing(state.whiteboard));
-    const button = el("button", { type: "button", title: s?.topic || "Wrap-up", ariaCurrent: i === index ? "step" : null },
-      s ? el("span", { className: "rn", textContent: String(i + 1) }) : null,
-      el("span", { className: "rt", textContent: s?.topic || "Wrap-up" }));
+    const topic = s?.topic || "Wrap-up";
+    const button = el("button", { type: "button", ariaLabel: s ? `${i + 1}. ${topic}` : topic, ariaCurrent: i === index ? "step" : null },
+      el("span", { className: "num", ariaHidden: "true", textContent: !s ? "⚑" : touched && i !== index ? "✓" : String(i + 1) }),
+      el("span", { className: "t", textContent: topic }));
     button.addEventListener("click", () => go(i));
     return el("li", { className: [i === index && "current", touched && "touched", s && hasOpen(s) && "has-open"].filter(Boolean).join(" ") }, button);
   });
-  steps.splice(slides.length, 0, el("li", { className: "sep", ariaHidden: "true" }));
   document.getElementById("dots").replaceChildren(...steps);
 }
 
