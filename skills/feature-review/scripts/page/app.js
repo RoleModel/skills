@@ -506,7 +506,7 @@
   const concernsMd = () => {
     const list = concerns();
     if (!list.length) return '';
-    return '**Feature concerns**\n\n' + list.map((c) => '- ' + c.text.replace(/\s*\n\s*/g, ' ') +
+    return '## Feature concerns\n\n' + list.map((c) => '- ' + c.text.replace(/\s*\n\s*/g, ' ') +
       (checkOf(c).note && checkOf(c).note.trim() ? ': ' + checkOf(c).note.trim().replace(/\s*\n\s*/g, ' ') : '')).join('\n');
   };
   const fullBody = (refs) => [state.body.trim(), recsMd(refs), concernsMd()].filter(Boolean).join('\n\n');
