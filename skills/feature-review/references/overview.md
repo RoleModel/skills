@@ -240,6 +240,9 @@ numbers show a file doubling, `codebase` should say why that's fine or not.
 
 ## Diagrams
 
+The `diagram-kit` skill draws these; its `references/format.md` is the full
+reference for every kind. What follows is how a review uses them.
+
 **Draw the picture that's missing.** Wherever a reader would have to build an
 image in their head from your words, draw it for them instead. There is no
 quota and no required form: a diagram is any picture that makes a section
