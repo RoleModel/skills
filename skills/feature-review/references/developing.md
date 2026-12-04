@@ -27,6 +27,12 @@ The page is typeset, not boxed. Keep to these when changing it:
   no check marks, crosses or arrows in button labels. The exceptions are browser
   controls people already know as icons: settings, and the app pane's reload
   and close, each with a title and an `aria-label`.
+- **Flagged checks are the one callout.** A check with a `flag` (potential
+  concern, strong point) gets a tinted background, an alert or check icon and
+  its label, so the few the agent most wants read stand out. Plain checks stay
+  plain. Don't spread the callout style to anything else.
+- **Titles are one word.** Steps and their sections are named like pages
+  (Story, Checks, Shape, Flow, Footprint), not with sentences or ledes.
 - **Run-in paragraphs** for a recommendation's parts ("Problem. ..."), numerals
   hung in the margin for the feature-overview steps, and Ignore and Add at
   the foot of each recommendation.

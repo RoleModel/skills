@@ -15,9 +15,14 @@ submit did.
   code** in the header (or `c`) opens it, and the same button takes you back.
   Number keys jump to a step; `#overview` still opens Story. Each rail step shows only its
   own progress (checks done, recommendations decided, lines read).
-- **Checks** are tagged **Does** (behaviour the change implements; the default)
-  or **Should** (behaviour it ought to have but doesn't), from each check's
-  `kind`. A walkthrough step's screens sit, folded, with its checks.
+- **Checks** read as how the app behaves now, lettered A, B, C within each
+  group. One with a `flag` is a callout with an icon and a tinted background:
+  **Potential concern** (amber) or **Strong point** (green), with its `note`.
+  Plain checks carry no label. A walkthrough step's screens sit, folded, with
+  its checks.
+- **Step and section titles are one word** (Story, Checks, Shape, Description,
+  Feature, Flow, Footprint, Submit), like page titles; the content says the rest.
+- **The header** shows the PR's branch; clicking it copies the name.
 - **Settings.** The gear in the header opens a small panel. **Page width**
   (Narrow, Normal, Wide, Full) sets how wide the reading columns run.
   **Contrast** (Normal, High) darkens text and rules, strengthens the diff
@@ -27,7 +32,14 @@ submit did.
   or a compare's two sides.
 - **Recommendations** show one group at a time: its summary first, then each
   recommendation on its own card: visuals first, then the text, related feature
-  checks folded (open when one has a concern), and the comments. `y`/`n` decide
+  checks folded (open when one has a concern), and the comments. The flow
+  button reads **Skip** while the card is undecided and **Next** once it is
+  added or ignored. Every recommendation can carry a note for the summary:
+  one without comments shows it once added, filled with its question or
+  proposal to edit; one with comments has an optional **Add a note to the
+  summary**. The summary lists these notes under **Recommendations**, grouped
+  by code group, each led by the recommendation's title. A group's summary
+  card lists its files under **Read the code**; each opens its diff in place. `y`/`n` decide
   (staying on the card), `j`/`k` (or arrows) step through, and the pills under the title jump within
   the group. Recommendations that belong to no group come first, as "Across the
   change". The sidebar is an outline of every group: the current one is open,
@@ -91,10 +103,11 @@ In the page:
     **Feature concerns** the page adds, then a line on the comments that ride
     along. A line under it says what will be posted;
   - one button per verdict, each of which submits: **Request changes**,
-    **Comment**, **Approve** and **Ship it** (an approval with `:shipit:` added
-    to the end of the summary). Comment and Request changes need something
+    **Comment**, **Approve with suggestions** (the comments are optional
+    follow-ups) and **Approve as is** (an approval with `:shipit:` added to the
+    end of the summary). Comment and Request changes need something
     written. On the reviewer's own PR only Comment is open (the build records
-    the viewer as `pr.viewer`). With CI failing, Approve and Ship it take a
+    the viewer as `pr.viewer`). With CI failing, both approvals take a
     second click on the same button, which says why. Without a PR the button
     is **Copy review as Markdown**;
   - the comments (with their code; replies quote what they answer,
@@ -106,7 +119,7 @@ In the page:
 
   Submitting (served pages with a PR) posts everything as one review, clears
   the drafts so they can't double-post, and moves to a "Review submitted"
-  page (`#done`, "Shipped it" with the squirrel for Ship it) with the verdict,
+  page (`#done`, "Shipped it" with the squirrel for Approve as is) with the verdict,
   counts, any notes and a link to the review.
 - Every comment editor's **Preview** shows only what will be posted: the
   formatting toolbar, hint and attachment chips hide until **Write**.

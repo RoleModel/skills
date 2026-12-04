@@ -49,7 +49,9 @@ about: an empty section is better than filler.
         { "id": "centre", "text": "Rotating a shape 90° keeps its centre in place",
           "how": "Place a shape, rotate it with the handle, compare the centre before and after.",
           "path": "app/javascript/drawing/RectangleFigure.js" },
-        "Undo after a rotation restores the original position"
+        "Undo after a rotation restores the original position",
+        { "text": "Rotating a grouped shape turns each member about its own centre",
+          "flag": "concern", "note": "A group probably should turn about the group's centre instead." }
       ]
     },
     "connection": {
@@ -94,16 +96,23 @@ about: an empty section is better than filler.
 - **`behavior`**: the walkthrough, before and after, from the user's side, in
   product language.
   Markdown. Use it when the change alters a flow; skip it for a pure refactor.
-- **`checks`**: the behaviour worth confirming, each with a `kind`:
-  - `"does"` (the default): behaviour the change actually implements, read from
-    the code but written as what a person sees ("Opening the old All Projects
-    page now shows a not-found page"). The page tags it **Does**; the
-    reviewer confirms it works and is wanted.
-  - `"should"`: behaviour the change ought to have but doesn't, a gap you found
-    ("A placed order should not be reopened from a second tab, but nothing
-    stops it"). The page tags it **Should**. Usually pair it with a
+- **`checks`**: the behaviour worth confirming. Write each `text` as how the
+  app behaves now, a plain statement a person could observe ("Opening the old
+  All Projects page shows a not-found page", "A placed order can be reopened
+  from a second tab"), never "Does ..." or "Should ...". The page letters them
+  A, B, C within each group. Most checks stop there. Flag the few that matter
+  most with `flag`, and say why in `note`, kept apart from the statement the
+  way `how` is:
+  - `"concern"`: a potential problem with that behaviour, a gap you found
+    ("note": "Nothing stops the second tab from saving over the placed order").
+    Shown as a **Potential concern** callout. Usually pair it with a
     recommendation that names the fix.
-  Never write a `does` check for something you haven't seen in the code. Things a reviewer can verify
+  - `"strength"`: something the change gets notably right that the reviewer
+    should credit or keep ("note": "Undo restores the whole selection, not just
+    the last shape"). Shown as a **Strong point** callout.
+  Keep flags rare, so the callouts stand out. (Older guides used `kind`
+  `"does"`/`"should"`; `should` still shows as a concern.) Never describe
+  behaviour you haven't seen in the code. Things a reviewer can verify
   in the app or by reasoning, not code-style remarks. Edge cases the change
   touches (empty, the largest case, undo, permissions, a second user, an
   existing record created before this change), interactions with neighbouring
@@ -132,7 +141,7 @@ rebuild to refresh it. You don't write anything for this, but when a check
 fails, say so in your report, and look at whether the failure is in the code
 under review before writing recommendations about it.
 
-## From the PR description
+## Description (`author`)
 
 With `--pr`, the build pulls in the PR's description and downloads its
 screenshots and recordings (GitHub attachments, with the `gh` token). The page

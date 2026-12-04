@@ -840,9 +840,17 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 .chktext{display:flex;gap:10px;align-items:baseline}
 .chktext .md>p:first-child{margin-top:0}.chktext .md>p:last-child{margin-bottom:0}
 #overviewview .chktext .md,#recsview .chktext .md{font-size:17px}
-.ktag{flex:none;font:600 14px var(--sans)}
-.ktag.does{color:var(--pos)}
-.ktag.should{color:var(--warn)}
+.chkltr{flex:none;font:600 14px var(--sans);color:var(--ink-3);min-width:1.2em}
+/* Flagged checks are callouts: the ones most worth a look. Plain checks stay plain. */
+.chk.flag{border-top:0;margin:10px 0;padding:14px 16px;border-radius:6px}
+.chk.fl-concern{background:color-mix(in srgb,var(--warn) 11%,transparent)}
+.chk.fl-strength{background:var(--pos-wash)}
+.chkflag{grid-column:1;display:flex;gap:6px;align-items:baseline;font:15px/1.5 var(--sans);color:var(--ink-2)}
+.chkflag svg{flex:none;align-self:center}
+.chkflag b{font-weight:600;white-space:nowrap}
+.chk.fl-concern .chkflag svg,.chk.fl-concern .chkflag b{color:var(--warn)}
+.chk.fl-strength .chkflag svg,.chk.fl-strength .chkflag b{color:var(--pos)}
+.chkflag .md>p{display:inline;margin:0}
 
 /* Story steps: words across the top (links on the right), then the pictures, centred at one size. */
 .cxsteps .cxbody,.cxsteps .cxstep.novis .cxbody{display:flex;flex-direction:column;gap:16px;align-items:stretch}
@@ -850,12 +858,14 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 .cxsteps .cxtext>*{grid-column:1}
 .cxsteps .cxtext h4{margin:0 0 4px}
 .cxsteps .cxtext .cxuser>:first-child{margin-top:0}.cxsteps .cxtext .cxuser>:last-child{margin-bottom:0}
-.cxsteps .cxtext .cxlinks{grid-column:2;grid-row:1 / span 2;justify-self:end;margin:0;justify-content:flex-end}
+.cxsteps .cxtext .cxlinks{grid-column:2;grid-row:1 / span 2;justify-self:end;align-self:start;margin:0;flex-direction:column;flex-wrap:nowrap;align-items:flex-end;gap:4px;max-width:min(320px,40vw);text-align:right}
+/* Several group links stack in the right column; the extra height goes to the last row, so the title stays tight to its text. */
+.cxsteps .cxtext{grid-template-rows:auto 1fr}
 .cxsteps .cxvis{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:14px;width:100%}
 .cxsteps .cxvis>figure{width:min(560px,100%);flex:0 1 560px;margin:0;height:auto;min-height:0}
 .cxsteps .cxvis .dmedia{display:flex;justify-content:center;height:auto}
 .cxsteps .cxvis .dmedia img,.cxsteps .cxvis .dmedia video{width:auto;height:auto;max-width:100%;max-height:300px}
-@media (max-width:700px){.cxsteps .cxtext{grid-template-columns:1fr}.cxsteps .cxtext .cxlinks{grid-column:1;grid-row:auto;justify-self:start;margin-top:8px}}
+@media (max-width:700px){.cxsteps .cxtext{grid-template-columns:1fr;grid-template-rows:none}.cxsteps .cxtext .cxlinks{grid-column:1;grid-row:auto;justify-self:start;margin-top:8px;flex-direction:row;flex-wrap:wrap;align-items:baseline;max-width:none;text-align:left;gap:4px 16px}}
 .cxgroup{color:var(--link)}
 
 /* Where the change lands: one row per area, opening to its files. */
@@ -1086,3 +1096,23 @@ details.recchecks{border-left:0;padding-left:0}
 .rrreact button.on{opacity:1;border-color:var(--link);background:var(--wash)}
 .rrreply textarea{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
 .rrreply button{margin-top:6px}
+
+/* The branch in the header, a click copies it. */
+.hrepo .hbranch{font:12.5px var(--mono);color:var(--ink-2);background:none;border:1px solid var(--rule);border-radius:4px;padding:1px 6px;cursor:pointer;display:inline-flex;gap:6px;align-items:baseline;max-width:28ch;overflow:hidden;text-overflow:ellipsis}
+.hrepo .hbranch:hover{border-color:var(--link);color:var(--ink)}
+.hrepo .hcopy{font:600 11px var(--sans);color:var(--link)}
+
+/* A recommendation's note for the summary. */
+.recnotebox{margin-top:14px;max-width:var(--measure)}
+details.recnotebox>summary{cursor:pointer;font:14px var(--sans);color:var(--link);width:max-content}
+.recnote{display:block;width:100%;box-sizing:border-box;margin-top:6px;font:15px/1.5 var(--sans);padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
+
+/* A group's files, each opening its diff in place. */
+.gembeds{margin:8px 0 0 15px;display:flex;flex-direction:column;gap:4px}
+details.gembed>summary{cursor:pointer;list-style:none;font:13px var(--mono);padding:2px 0}
+details.gembed>summary::-webkit-details-marker{display:none}
+details.gembed>summary::before{content:"\25B8";display:inline-block;width:1em;color:var(--ink-3);transition:transform .15s}
+details.gembed[open]>summary::before{transform:rotate(90deg)}
+.gembody{margin:6px 0 12px;border:1px solid var(--rule);border-radius:6px;overflow-x:auto;max-height:70vh;overflow-y:auto}
+.gembody td.n{position:static}
+.gopen{display:block;padding:6px 10px;font:13px var(--sans);border-top:1px solid var(--rule)}

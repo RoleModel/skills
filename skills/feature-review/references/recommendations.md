@@ -138,6 +138,11 @@ spec for a user from another org". The reviewer chooses **Add** or **Ignore**.
   change".
 - **`kind`**: `bug`, `risk`, `design`, `tests`, `style` or `question`. It is
   shown as a tag, so pick the honest one.
+- **The summary note.** The reviewer can attach a note for the review summary
+  to any recommendation. One without comments starts with its `proposal` (or
+  the question, for a `question`) as the note, so write that part as something
+  the reviewer could post as is. The summary groups the notes by code group,
+  each led by the recommendation's `title`.
 - **`severity`**: `blocking`, `should` or `nit`, the project's review labels
   (see its `REVIEW.md`; these are the defaults when it has none).
   **Blocking** is a bug, security or data loss, a removal of needed code, or a

@@ -63,6 +63,7 @@
     load(KEY + ':review', {}));
   state.autoYes = state.autoYes || {};
   state.reactions = state.reactions || {};
+  state.recNotes = state.recNotes || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -471,11 +472,22 @@
   // The kind decides whether a recommendation has a proposal at all (a question doesn't).
   const shownProposal = (r) => (!r.kind || !REC_PARTS[r.kind] || REC_PARTS[r.kind].includes('proposal') ? r.proposal : '') || '';
   // refs maps a recommendation's id to the numbers of its diagrams in the diagrams comment, when they are posted.
+  // What a recommendation says in the summary: the reviewer's note, which starts as the question
+  // (for a question) or the proposal, and can be rewritten. A recommendation with comments has a
+  // note only when the reviewer writes one; its comments already say it on the lines.
+  const defaultNote = (r) => oneLine(r.body || (r.kind === 'question' ? r.problem : shownProposal(r)) || r.why || '');
+  const noteOf = (r) => (state.recNotes[r.rid] != null ? state.recNotes[r.rid] : r.sids.length ? '' : defaultNote(r));
+  const inSummary = (r) => !r.rr && (r.sids.length ? !!noteOf(r).trim() : recStatus(r) === 'yes');
+  // Grouped by the code group they belong to, in reading order, each under its title.
   const recsMd = (refs = {}) => {
-    const list = recs.filter((r) => !r.sids.length && recStatus(r) === 'yes');
-    return list.length ? '**Recommendations**\n\n' + list.map((r) => '- ' + oneLine(r.body || r.title + (shownProposal(r) || r.why ? ': ' + (shownProposal(r) || r.why) : '')) +
+    const list = recs.filter(inSummary);
+    if (!list.length) return '';
+    const order = [null].concat(sections.map((g) => g.title));
+    const by = order.map((t) => [t, list.filter((r) => r.group === t)]).filter(([, l]) => l.length);
+    const line = (r) => '- **' + oneLine(r.title) + '**' + (noteOf(r).trim() ? ': ' + oneLine(noteOf(r)) : '') +
       (r.principle && r.principle.name ? ' _(' + oneLine(r.principle.name) + (r.principle.title ? ', ' + r.principle.title : '') + ')_' : '') +
-      (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '')).join('\n') : '';
+      (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '');
+    return '**Recommendations**\n\n' + by.map(([t, l]) => (by.length > 1 || t ? '_' + (t || 'Across the change') + '_\n\n' : '') + l.map(line).join('\n')).join('\n\n');
   };
 
   // Feature checks: behaviour the agent thinks is worth confirming. The reviewer marks each one
@@ -1099,7 +1111,7 @@
   function departuresHtml(sh) {
     const list = (sh.departures || []).map((d) => (typeof d === 'string' ? { text: d } : d));
     if (!list.length) return '';
-    return '<div class="ovwarn"><b>Departures from the architecture</b><ul>' + list.map((d) => '<li><span class="md">' + mdHtml(d.text) + '</span>' +
+    return '<div class="ovwarn"><b>Departures</b><ul>' + list.map((d) => '<li><span class="md">' + mdHtml(d.text) + '</span>' +
       (d.path ? ' ' + fileLink(d.path, '<code>' + esc(d.path) + (d.line ? ':' + d.line : '') + '</code>') : '') + '</li>').join('') + '</ul></div>';
   }
   // Checks can sit with a step of the feature overview (by `id`), next to the part of the flow they
@@ -1109,18 +1121,25 @@
   const placed = new Set(cxSteps.flatMap((st) => st.checks || []));
   const looseChecks = checks.filter((c) => !(c.id && placed.has(c.id)));
   const DESC = readJSON('desc-src', null);
-  function checksHtml(list) {
-    return list.map((c) => {
+  // A flagged check is a callout: a potential concern the agent found, or a strong point it wants
+  // credited. Older guides wrote kind "should" for a gap; it reads as a concern.
+  const flagOf = (c) => (c.flag === 'concern' || c.flag === 'strength' ? c.flag : c.kind === 'should' ? 'concern' : null);
+  const FLAG = {
+    concern: { label: 'Potential concern', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 6 .1 0c.6 0 1 .5 1 1l-.4 6h-1.4l-.4-6c0-.5.5-1 1.1-1zm0 9.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>' },
+    strength: { label: 'Strong point', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.4 14.6-4.2-4.2 1.4-1.4 2.8 2.8 5.6-5.6 1.4 1.4-7 7z"/></svg>' },
+  };
+  const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
+  function checksHtml(list, lettered) {
+    return list.map((c, i) => {
+      const fl = flagOf(c);
       const k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
-      return '<div class="chk ' + (k.s || '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
+      return '<div class="chk ' + (k.s || '') + (fl ? ' flag fl-' + fl : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
         '<button type="button" data-chk="ok" class="' + (k.s === 'ok' ? 'on' : '') + '">Looks right</button>' +
         '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '">Concern</button>' +
 '</div>' +
-        (c.kind === 'should'
-          ? '<div class="chktext"><span class="ktag should" title="Behaviour the change should have but doesn\'t yet">Should</span>'
-          : '<div class="chktext"><span class="ktag does" title="Behaviour the change implements. Confirm it works and is wanted.">Does</span>') +
-        '<span class="md">' + mdHtml(c.text) + '</span></div>' +
-        (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
+        '<div class="chktext">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
+        (fl ? '<div class="chkflag">' + FLAG[fl].icon + '<b>' + FLAG[fl].label + '</b>' + (c.note ? ' <span class="md">' + mdHtml(c.note) + '</span>' : '') + '</div>' : '') +
+        (c.how ? '<div class="chkhow md"><b>Try it:</b> ' + mdHtml(c.how) + '</div>' : '') +
         (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +
           '" title="Open beside the checks"><span class="verb">Open </span>' + esc(c.open) + '</a>' +
           (c.as ? '<span class="chkas">as ' + esc(c.as) + '</span>' : '') + '</div>' : '') +
@@ -1144,11 +1163,11 @@
     const thumbs = media.map(([id, src]) => '<figure class="dmedia">' + (src.startsWith('data:video/')
       ? '<video src="' + esc(src) + '" controls muted loop playsinline preload="metadata"></video>'
       : '<img src="' + esc(src) + '" alt="Screenshot from the PR description" title="Click to enlarge">') + '</figure>').join('');
-    return '<section class="ovblock" id="ov-author"><h3>From the PR description' + (DESC && DESC.author ? ' <span class="ovct">by ' +
+    return '<section class="ovblock" id="ov-author"><h3>Description' + (DESC && DESC.author ? ' <span class="ovct">by ' +
         (DESC.url ? '<a href="' + esc(DESC.url) + '" target="_blank" rel="noopener">@' + esc(DESC.author) + '</a>' : '@' + esc(DESC.author)) + '</span>' : '') + '</h3>' +
       (au.summary ? '<div class="md">' + mdHtml(au.summary) + '</div>' : '') +
       ((au.points || []).length ? '<ul class="rgpoints">' + au.points.map((p) => '<li class="md">' + inlineMd(p) + '</li>').join('') + '</ul>' : '') +
-      (au.differs ? '<div class="ovwarn"><b>Where the code differs from the description</b><div class="md">' + mdHtml(au.differs) + '</div></div>' : '') +
+      (au.differs ? '<div class="ovwarn"><b>Differs from the description</b><div class="md">' + mdHtml(au.differs) + '</div></div>' : '') +
       (thumbs ? '<div class="ovthumbs">' + thumbs + '</div>' : '') +
       (DESC && DESC.body.trim() ? '<details class="ovmore"' + (au.summary ? '' : ' open') + '><summary>The full description</summary><div class="md ovdesc">' +
         MD.render(DESC.body, { attachments: DESC.images }) + '</div></details>' : '') + '</section>';
@@ -1191,22 +1210,22 @@
         (st.user ? '<div class="md cxuser">' + mdHtml(st.user) + '</div>' : '') +
         (links ? '<div class="cxlinks">' + links + '</div>' : '') + '</div></div></li>';
     };
-    return '<section class="ovblock" id="ov-connection"><h3>How it comes together</h3>' +
+    return '<section class="ovblock" id="ov-connection"><h3>Flow</h3>' +
       (CX.summary ? '<div class="md">' + mdHtml(CX.summary) + '</div>' : '') + '<div data-diags="connection"></div>' +
-      (CX.technical ? '<h4>How it works</h4><div class="md">' + mdHtml(CX.technical) + '</div>' : '') +
-      (cxSteps.length ? '<h4>Step by step</h4><ol class="cxsteps">' + cxSteps.map(step).join('') + '</ol>' : '') + '</section>';
+      (CX.technical ? '<h4>Technical</h4><div class="md">' + mdHtml(CX.technical) + '</div>' : '') +
+      (cxSteps.length ? '<h4>Steps</h4><ol class="cxsteps">' + cxSteps.map(step).join('') + '</ol>' : '') + '</section>';
   }
 
   // The first three steps each show one part of the overview: the story, the checks, the shape.
-  const stepHead = (eyebrow, title, note) => '<div class="ovhead"><div class="eyebrow">' + eyebrow + '</div><h2>' + title + '</h2>' +
-    (note ? '<p class="lede">' + note + '</p>' : '') + '</div>';
+  // A step's title is one word, like a page title; the content says the rest.
+  const stepHead = (title) => '<div class="ovhead"><h2>' + title + '</h2></div>';
   const stepFoot = (cur) => {
     const at = STEPS.findIndex((s) => s.id === cur), b = STEPS[at - 1], n = STEPS[at + 1];
     return '<div class="ovfoot">' + (b ? '<button type="button" class="quiet" data-across="-1">' + b.label + ' <kbd>k</kbd></button>' : '') +
       '<span class="sp"></span>' + (n ? '<button type="button" class="primary big" data-across="1">Next: ' + n.label + ' <kbd>j</kbd></button>' : '') + '</div>';
   };
   function checksByStep() {
-    const block = (title, list) => list.length ? '<section class="ovblock' + (title ? '' : ' untitled') + '">' + (title ? '<h3>' + title + '</h3>' : '') + checksHtml(list) + '</section>' : '';
+    const block = (title, list) => list.length ? '<section class="ovblock' + (title ? '' : ' untitled') + '">' + (title ? '<h3>' + title + '</h3>' : '') + checksHtml(list, true) + '</section>' : '';
     const stepBlock = (st, i) => {
       const list = (st.checks || []).map((id) => checks.find((c) => c.id === id)).filter(Boolean);
       if (!list.length) return '';
@@ -1214,29 +1233,29 @@
       return '<section class="ovblock chkstep"><h3><span class="cxn">' + (i + 1) + '</span>' + inlineMd(st.title) + '</h3>' +
         (st.user ? '<div class="md cxuser">' + mdHtml(st.user) + '</div>' : '') +
         (n ? '<details class="chkvis"><summary>' + (n === 1 ? 'The screen' : 'The ' + n + ' screens') + ' for this step</summary><div class="cxvis" data-cxvis="' + i + '"></div></details>' : '') +
-        checksHtml(list) + '</section>';
+        checksHtml(list, true) + '</section>';
     };
-    return block(placed.size ? 'The feature as a whole' : '', looseChecks) + cxSteps.map(stepBlock).join('');
+    return block(placed.size ? 'Overall' : '', looseChecks) + cxSteps.map(stepBlock).join('');
   }
   function renderOverview(step) {
     const fe = (OV && OV.feature) || {}, sh = (OV && OV.shape) || {};
     let h;
     if (step === 'story') {
-      h = stepHead('Understand', 'What this change is for', 'The author\'s account, then how the feature comes together. No code yet.') +
+      h = stepHead('Story') +
         ciHtml() + authorHtml() +
         (OV ? '' : '<div class="ovblock"><p class="svnote">No overview was written for this change. The agent adds one under <code>overview</code> in the reading guide.</p></div>') +
         (OV && (fe.summary || fe.behavior || diagramsIn('feature').length)
-          ? '<section class="ovblock" id="ov-feature"><h3>The feature</h3>' + (fe.summary ? '<div class="md">' + mdHtml(fe.summary) + '</div>' : '') +
-            (fe.behavior ? '<h4>Behaviour</h4><div class="md">' + mdHtml(fe.behavior) + '</div>' : '') + '<div data-diags="feature"></div></section>' : '') +
+          ? '<section class="ovblock" id="ov-feature"><h3>Feature</h3>' + (fe.summary ? '<div class="md">' + mdHtml(fe.summary) + '</div>' : '') +
+            (fe.behavior ? '<h4>Before and after</h4><div class="md">' + mdHtml(fe.behavior) + '</div>' : '') + '<div data-diags="feature"></div></section>' : '') +
         connectionHtml();
     } else if (step === 'checks') {
-      h = stepHead('Understand', 'Does it behave the way it should?', 'Confirm each check in the app or by reasoning. A concern and its note go into your review summary.') +
+      h = stepHead('Checks') +
         '<div class="chkct" id="ovchkct"></div>' + checksByStep();
     } else {
-      h = stepHead('Understand', 'How the code is shaped', 'What was added, changed and removed, and where the lines landed.') +
+      h = stepHead('Shape') +
         '<section class="ovblock" id="ov-shape">' + (sh.summary ? '<div class="md">' + mdHtml(sh.summary) + '</div>' : '') +
         '<div data-diags="shape"></div>' + shapeFactsHtml(sh) + departuresHtml(sh) + '</section>' +
-        '<section class="ovblock"><h3>Where the change lands</h3>' + (sh.codebase ? '<div class="md">' + mdHtml(sh.codebase) + '</div>' : '') + landsHtml() + '</section>';
+        '<section class="ovblock"><h3>Footprint</h3>' + (sh.codebase ? '<div class="md">' + mdHtml(sh.codebase) + '</div>' : '') + landsHtml() + '</section>';
     }
     ovv.innerHTML = '<div class="ovcol">' + h + stepFoot(step) + '</div>';
     ['feature', 'connection', 'shape'].forEach((sec) => {
@@ -1258,7 +1277,8 @@
     concernDecides(checks.find((c) => c.kid === kid), state.checks[kid].s === 'concern');
     save();
     // Redraw only this check: it may sit inside a step, next to a recording that is playing.
-    b.closest('.chk').outerHTML = checksHtml(checks.filter((c) => c.kid === kid));
+    const el = b.closest('.chk'), ltr = el.querySelector('.chkltr');
+    el.outerHTML = checksHtml(checks.filter((c) => c.kid === kid), !!ltr).replace(/(<span class="chkltr">)[^<]*/, '$1' + (ltr ? ltr.textContent : ''));
     if ($('ovchkct')) $('ovchkct').textContent = checksLabel() + ' checked';
     render();
     if (b.dataset.chk === 'concern' && state.checks[kid].s) {
@@ -1467,6 +1487,13 @@
     return p.text ? '<details class="recprin"><summary>' + label + '</summary><div class="md">' + mdHtml(p.text) + '</div></details>'
       : '<div class="recprin">' + label + '</div>';
   };
+  // A note for the summary. Without comments it is what Add posts, so it shows once added; with
+  // comments it is optional, folded until written.
+  function noteHtml(r, st) {
+    const box = '<textarea class="recnote" data-recnote="' + esc(r.rid) + '" rows="2" placeholder="A note for your review summary">' + esc(noteOf(r)) + '</textarea>';
+    if (!r.sids.length) return st === 'yes' ? '<div class="recnotebox"><div class="cxlbl">In your summary</div>' + box + '</div>' : '';
+    return '<details class="recnotebox"' + (noteOf(r).trim() ? ' open' : '') + '><summary>Add a note to the summary</summary>' + box + '</details>';
+  }
   function recHtml(r) {
     const st = recStatus(r), sugs = suggestions.filter((s) => r.sids.includes(s.sid)), n = sugs.length;
     const inReview = sugs.filter((s) => accepted(s.sid)).length;
@@ -1491,6 +1518,7 @@
         '</summary>' + checksHtml(mine) + '</details>' : '') +
       // In the focused view the comments are the evidence, so they show open.
       (n ? '<div class="reccomments"><div class="cxlbl">' + (n === 1 ? 'The comment' : 'The ' + n + ' comments') + '</div>' + sugs.map(recCommentHtml).join('') + '</div>' : '') +
+      noteHtml(r, st) +
       '<div class="recdecide">' + (n ? goLink(sugs[0], 'Show in code', 'btn recgo') : '') + '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
       // A lit button reads as the decision made ("Added", "Ignored"); pressing it again takes it back.
       '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Ignored' : 'Ignore') + ' <kbd>i</kbd></button>' +
@@ -1620,7 +1648,11 @@
       (G.summary ? '<div class="md">' + mdHtml(G.summary) + '</div>' : '') +
       (G.points.length ? '<ul class="rgpoints">' + G.points.map((p) => '<li class="md">' + inlineMd(p) + '</li>').join('') + '</ul>' : '') +
       '<div data-gvis></div>' +
-      (G.files.length ? '<details class="gfiles"><summary>' + plural(G.files.length, 'file') + '</summary><div class="rgfiles">' + fileChips(G.files) + '</div></details>' : '') +
+      // The recommended reading: each file opens its diff right here, without leaving the flow.
+      (G.files.length ? '<details class="gfiles"><summary>Read the code &middot; ' + plural(G.files.length, 'file') + '</summary><div class="gembeds">' +
+        G.files.map((f) => '<details class="gembed" data-fi="' + f.i + '"><summary><span class="rfile ' + f.status + (f.cb.checked ? ' viewed' : '') + (f.auto ? ' auto' : '') + '">' +
+          esc(f.name) + ' <span class="add">+' + f.add + '</span><span class="del">-' + f.del + '</span></span>' +
+          (f.auto ? ' <span class="svnote">auto-reviewed</span>' : '') + '</summary><div class="gembody"></div></details>').join('') + '</div></details>' : '') +
       '<p class="gnext">' + (G.recs.length ? plural(G.recs.length, 'recommendation') + ' to decide next.' : 'Nothing to decide in this group.') + '</p></article>';
   }
   function pillsHtml() {
@@ -1639,7 +1671,7 @@
     // Back and Next sit in the header row with the pills, so they stay put however tall the card is.
     // Add and Ignore already move on, so on a recommendation the flow buttons step back to quiet links;
     // only the gist, which has nothing to decide, keeps Next as its main action.
-    const onRec = it && it !== 'gist';
+    const onRec = it && it !== 'gist' && recStatus(it) === 'open';
     const groupCode = G.sec && G.sec.title ? '<a class="btn fcode" href="#g' + G.gi + '">Read this group\'s code</a>' : '';
     rv.innerHTML = '<div class="fhero"><div class="ftitle"><div><div class="eyebrow">' + esc(eyebrow) + '</div><h2>' + esc(G.title) + '</h2></div>' + groupCode + '</div>' +
       '<div class="fbar"><div class="pills">' + pillsHtml() + '</div>' +
@@ -1651,6 +1683,15 @@
     if (gv) { if (G.diags.length) gv.replaceWith(figures(G.diags)); else gv.remove(); }
     mountRecVisuals(rv);
     mountRecEditor();
+  }
+  // Skip while the item in view is undecided; once it is added or ignored, Next.
+  function syncFlowNext() {
+    const it = curItem(), nb = rv.querySelector('[data-flow="1"]'), fn = rv.querySelector('.fnav');
+    if (!nb || !fn) return;
+    const open = it && it !== 'gist' && recStatus(it) === 'open';
+    nb.classList.toggle('primary', !open);
+    fn.classList.toggle('quiet', !!open);
+    nb.innerHTML = (open ? 'Skip' : 'Next') + ' <kbd>j</kbd>';
   }
   const outlineOf = (G) => (G.key === 'rr' ? rrNav : G.key === 'gen' ? genNav : G.sec && G.sec.title ? G.sec.navEl : null);
   function refreshOutline() {
@@ -1711,6 +1752,7 @@
     }
     const p = rv.querySelector('.pills');
     if (p) p.innerHTML = pillsHtml();
+    syncFlowNext();
     if (mode === 'recs') refreshOutline();
   }
   // Deciding stays on the card, so the reviewer can see what the decision did; Next moves on.
@@ -1761,6 +1803,17 @@
     setTimeout(() => cells.forEach((td) => td.classList.remove('goflash')), 1600);
   }
   rv.addEventListener('input', onCheckNote);
+  // An embedded file is a copy of its diff as the code step shows it, made when first opened.
+  rv.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains('gembed') || !d.open) return;
+    const body = d.querySelector('.gembody'), f = files.find((x) => x.i === +d.dataset.fi);
+    if (!f || body.childElementCount) return;
+    const t = f.table.cloneNode(true);
+    t.querySelectorAll('tr.cmt, tr.g').forEach((tr) => tr.remove());
+    body.appendChild(t);
+    body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
+  }, true);
   rv.addEventListener('click', (e) => {
     const rx = e.target.closest('[data-react]');
     if (rx) {
@@ -1806,6 +1859,8 @@
   });
   // The response box writes the reply as you type; leaving it redraws the card's state.
   rv.addEventListener('input', (e) => {
+    const note = e.target.closest('[data-recnote]');
+    if (note) { state.recNotes[note.dataset.recnote] = note.value; save(); return; }
     const box = e.target.closest('[data-rrreply]');
     if (box) setRrReply(findRec(box.dataset.rrreply), box.value);
   });
@@ -1826,12 +1881,13 @@
   const VERDICTS = [
     { ev: 'REQUEST_CHANGES', label: 'Request changes', cls: 'danger', tip: 'Feedback that must be addressed before merging' },
     { ev: 'COMMENT', label: 'Comment', cls: '', tip: 'Feedback without approving' },
-    { ev: 'APPROVE', label: 'Approve', cls: 'primary', tip: 'Approve merging these changes' },
-    { ev: 'APPROVE', shipit: true, label: 'Ship it', cls: 'primary shipit',
-      tip: 'Approve, with ' + SHIPIT + ' added to the summary' },
+    // Both approve. With suggestions leaves the comments as optional follow-ups; as is adds the squirrel.
+    { ev: 'APPROVE', label: 'Approve with suggestions', cls: 'primary', tip: 'Approve; your comments are suggestions the author can take or leave' },
+    { ev: 'APPROVE', shipit: true, label: 'Approve as is', cls: 'primary shipit',
+      tip: 'Approve with nothing left to do, with ' + SHIPIT + ' added to the summary' },
   ];
   sv.innerHTML =
-    '<div class="svhead"><div><h2>Finish your review</h2><div class="svtarget" id="svtarget"></div></div></div>' +
+    '<div class="svhead"><div><h2>Submit</h2><div class="svtarget" id="svtarget"></div></div></div>' +
     '<div class="svready" id="svready"></div>' +
     '<div class="svblock svcompose"><div id="svbody"></div><div class="svposts" id="svposts"></div><div class="svsev" id="svsev"></div>' +
     (PR ? '<div class="svverdicts">' + VERDICTS.map((v, i) => '<button type="button" class="' + v.cls + '" data-verdict="' + i + '" title="' +
@@ -2007,7 +2063,7 @@
       if (r && n[r.severity] != null) n[r.severity]++;
       else if (r && r.kind === 'question') n.question++;
     });
-    recs.filter((r) => !r.sids.length && recStatus(r) === 'yes').forEach((r) => {
+    recs.filter((r) => !r.sids.length && inSummary(r)).forEach((r) => {
       if (n[r.severity] != null) n[r.severity]++;
       else if (r.kind === 'question') n.question++;
     });
@@ -2152,7 +2208,7 @@
     if (v.ev === 'APPROVE' && PR.ci && ciCount('fail') && btn.dataset.confirm !== '1') {
       btn.dataset.confirm = '1';
       btn.dataset.label = btn.innerHTML;
-      btn.innerHTML = 'CI is failing. ' + (v.shipit ? 'Ship it' : 'Approve') + ' anyway?';
+      btn.innerHTML = 'CI is failing. ' + (v.shipit ? 'Approve as is' : 'Approve') + ' anyway?';
       setTimeout(() => { if (btn.dataset.confirm === '1') { btn.innerHTML = btn.dataset.label; delete btn.dataset.confirm; } }, 5000);
       return;
     }
@@ -2167,7 +2223,7 @@
       const r = await post('/api/submit', data);
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
-      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {};
+      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {};
       save();
       mountBody();
       files.forEach(renderFile);
@@ -2300,10 +2356,15 @@
   }
   $('hrepo').innerHTML = PR
     ? '<a href="' + esc(PR.url) + '" target="_blank" rel="noopener">' + esc(PR.owner + '/' + PR.repo) + '</a> <span>#' + PR.number + '</span>' +
-      (PR.author ? ' <span>by @' + esc(PR.author) + '</span>' : '') + (META.since ? ' <span class="pillnote">since your last review</span>' : '')
+      (PR.author ? ' <span>by @' + esc(PR.author) + '</span>' : '') +
+      (PR.headRef ? ' <button type="button" class="hbranch" id="hbranch" title="Copy the branch name">' + esc(PR.headRef) + '<span class="hcopy">Copy</span></button>' : '') + (META.since ? ' <span class="pillnote">since your last review</span>' : '')
     : esc(META.range || 'Local diff');
   // The file count and line totals sit with the rest of what describes the PR.
   $('hrepo').appendChild($('stats'));
+  if ($('hbranch')) $('hbranch').addEventListener('click', () => {
+    const b = $('hbranch'), done = () => { b.querySelector('.hcopy').textContent = 'Copied'; setTimeout(() => { b.querySelector('.hcopy').textContent = 'Copy'; }, 1500); };
+    navigator.clipboard.writeText(PR.headRef).then(done, () => flash('Could not copy. The branch is ' + PR.headRef, true));
+  });
 
   function setView() {
     const h = location.hash, was = document.body.dataset.view;

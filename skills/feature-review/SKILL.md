@@ -4,13 +4,14 @@ description: >-
   Reviews a PR, commit, range, or branch as a feature first and code second, in a
   local HTML page whose comments post back to the PR as one GitHub review. Use when
   the user asks to review a PR or commit, review the feature or shape of a change,
-  or re-review a PR after new pushes: "review PR #123", "review this commit",
-  "review the feature in PR #123", "re-review PR #123".
+  or re-review a PR after new pushes or after the author answers your comments:
+  "review PR #123", "review this commit", "review the feature in PR #123",
+  "re-review PR #123", "they addressed my comments on #123".
 allowed-tools: Bash Read Write Edit Glob Grep AskUserQuestion
 compatibility: Designed for Claude Code (or similar products). Posting to GitHub needs the gh CLI.
 metadata:
   author: rolemodel
-  version: '3.13'
+  version: '3.14'
 license: MIT
 ---
 
@@ -21,8 +22,9 @@ comments that can be posted to the PR as one review:
 
 1. **Understand**, in three steps. **Story**: what the PR's author said (a
    digest, their screenshots, the full description folded away), the feature,
-   and how it comes together step by step with screenshots. **Checks**: the
-   behaviour to confirm, each tagged Does or Should. These two are about the
+   and its flow step by step with screenshots. **Checks**: how the app now
+   behaves, lettered within each group, with potential concerns and strong
+   points called out. These two are about the
    outcome and the concepts, in product language with no code in them (see
    `references/overview.md`). **Shape**: the technical picture: layers,
    objects, departures from the architecture, where the lines landed, with
@@ -170,7 +172,7 @@ outcome and the concepts: write them in product language, with no class,
 method, file or route names. The technical detail goes in the shape, the groups
 and the recommendations.
 
-- **From the PR description** (`author`): your digest of what the author said
+- **Description** (`author`): your digest of what the author said
   and why, and where the code differs from it. The page adds the description's
   screenshots and the full text, folded away.
 - **The feature**: what the change does, the behaviour before and after, and
@@ -252,8 +254,9 @@ the commit it was made at:
   includes upstream changes too, and the full page with the filter is often the
   better read.
 
-When the user asks to re-review, or the `re-review:` line reports changes on a
-PR they reviewed before, offer the `--since last` page (or build it if that's
+When the user asks to re-review, says the author has addressed or resolved
+their comments, or the `re-review:` line reports changes on a PR they reviewed
+before, offer the `--since last` page (or build it if that's
 what they asked for). Reuse the earlier guide where files overlap.
 
 **`FEATURE_REVIEW_SINCE=<sha>`**: when re-reviewing and this is set, build with
