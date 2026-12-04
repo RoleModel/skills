@@ -1121,3 +1121,6 @@ details.gembed[open]>summary::before{transform:rotate(90deg)}
 .gembody td.n{position:static}
 .gopen{display:block;padding:6px 10px;font:13px var(--sans);border-top:1px solid var(--rule)}
 
+
+.chk.fl-raised{background:var(--neg-wash)}
+.chk.fl-raised .chkbadge{color:var(--neg)}

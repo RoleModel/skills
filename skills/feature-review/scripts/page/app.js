@@ -1127,26 +1127,29 @@
   const FLAG = {
     concern: { label: 'Potential concern', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 6 .1 0c.6 0 1 .5 1 1l-.4 6h-1.4l-.4-6c0-.5.5-1 1.1-1zm0 9.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>' },
   };
+  // A concern the reviewer raised: red, with a cracked circle, apart from the agent's amber warning.
+  const RAISED_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M11 2.6 A9.5 9.5 0 0 0 10 21.4"/><path d="M14 21.4 A9.5 9.5 0 0 0 13 2.6"/><path d="M12.5 2.5 10 8l4 3.5-3.5 5 2 5"/></svg>';
   const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
   function checksHtml(list, lettered) {
     return list.map((c, i) => {
-      const fl = flagOf(c);
-      const k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
-      return '<div class="chk ' + (k.s || '') + (fl ? ' flag fl-' + fl : '') + (lettered ? ' lettered' : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
+      const fl = flagOf(c), k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
+      // Looks right clears a potential concern back to a plain check. Raising any check makes it a
+      // concern: the callout, a Concern badge, and the note box, which starts from the agent's note.
+      const raised = k.s === 'concern', potential = fl && !k.s, callout = raised || potential;
+      return '<div class="chk ' + (k.s || '') + (callout ? ' flag ' + (raised ? 'fl-raised' : 'fl-concern') : '') + (lettered ? ' lettered' : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
         '<button type="button" data-chk="ok" class="' + (k.s === 'ok' ? 'on' : '') + '">Looks right</button>' +
-        '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '" title="Raise a concern about this behaviour">Raise</button>' +
-'</div>' +
-        // The badge sits above the check, so a flagged one reads as different before it is read.
+        '<button type="button" data-chk="concern" class="' + (raised ? 'on' : '') + '" title="Raise a concern about this behaviour">Raise</button>' +
+        '</div>' +
         '<div class="chktext">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
-        // The badge sits right over the concern it names, so that text is what stands out.
-        (fl ? '<div class="chkbadge">' + FLAG[fl].icon + FLAG[fl].label + '</div>' : '') +
-        (fl && c.note ? '<div class="chkflag md">' + mdHtml(c.note) + '</div>' : '') +
         (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
         (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +
           '" title="Open beside the checks"><span class="verb">Open </span>' + esc(c.open) + '</a>' +
           (c.as ? '<span class="chkas">as ' + esc(c.as) + '</span>' : '') + '</div>' : '') +
         (c.path ? '<div class="chkfile">' + fileLink(c.path, '<code>' + esc(c.path) + '</code>') + '</div>' : '') +
-        (k.s === 'concern' ? '<textarea class="chknote" placeholder="What is wrong? This goes into the review summary.">' + esc(k.note || '') + '</textarea>' : '') +
+        // The badge sits right over the concern it names, so that text is what stands out.
+        (callout ? '<div class="chkbadge">' + (raised ? RAISED_ICON + 'Concern' : FLAG.concern.icon + FLAG.concern.label) + '</div>' : '') +
+        (potential && c.note ? '<div class="chkflag md">' + mdHtml(c.note) + '</div>' : '') +
+        (raised ? '<textarea class="chknote" placeholder="What is wrong? This goes into the review summary.">' + esc(k.note || '') + '</textarea>' : '') +
         '</div>';
     }).join('');
   }
@@ -1275,7 +1278,9 @@
   // A check can show in the overview and on a recommendation; both share its state.
   function onCheck(b, root) {
     const kid = b.closest('.chk').dataset.k, cur = state.checks[kid] || {};
-    state.checks[kid] = cur.s === b.dataset.chk ? {} : { s: b.dataset.chk, note: cur.note || '' };
+    const chk = checks.find((c) => c.kid === kid);
+    // Raising a flagged check starts its note from the agent's own wording.
+    state.checks[kid] = cur.s === b.dataset.chk ? {} : { s: b.dataset.chk, note: cur.note || (b.dataset.chk === 'concern' && chk && flagOf(chk) && chk.note) || '' };
     concernDecides(checks.find((c) => c.kid === kid), state.checks[kid].s === 'concern');
     save();
     // Redraw only this check: it may sit inside a step, next to a recording that is playing.
