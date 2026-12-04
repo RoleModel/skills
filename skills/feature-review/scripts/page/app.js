@@ -1974,7 +1974,7 @@
     { ev: 'COMMENT', label: 'Comment', cls: '', tip: 'Feedback without approving' },
     // Both approve. With suggestions leaves the comments as optional follow-ups; Ship it adds the squirrel.
     { ev: 'APPROVE', label: 'Approve with suggestions', cls: 'primary', tip: 'Approve; your comments are suggestions the author can take or leave' },
-    { ev: 'APPROVE', shipit: true, label: '<span class="shipico" aria-hidden="true"></span>Ship it', cls: 'primary shipit',
+    { ev: 'APPROVE', shipit: true, label: 'Ship it<span class="shipico" aria-hidden="true"></span>', cls: 'primary shipit',
       tip: 'Approve with nothing left to do, with ' + SHIPIT + ' added to the summary' },
   ];
   sv.innerHTML =

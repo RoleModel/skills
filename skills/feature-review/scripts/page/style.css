@@ -1147,5 +1147,5 @@ body.recs main{padding-top:10px}
 #submitview .epreview :is(h1,h2,h3,h4){font-family:var(--sans);margin:1.4em 0 .6em}
 
 /* GitHub's :shipit: squirrel, inlined by lib/page.cjs. */
-.shipico{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.3em;margin-right:6px;background:var(--shipit) center/contain no-repeat}
+.shipico{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.3em;margin-left:6px;background:var(--shipit) center/contain no-repeat}
 .shipico.big{width:64px;height:64px;margin:0}
