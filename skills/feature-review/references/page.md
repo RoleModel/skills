@@ -19,7 +19,7 @@ submit did.
   group. One flagged `concern` is a tinted callout with a **Potential concern**
   badge above it and its `note` under the text, indented with it. **Looks right**
   clears it back to a plain check. **Raise** on any check makes it a red
-  **Concern** callout with a cracked-circle icon and a note box for the
+  **Concern** callout with a flag icon and a note box for the
   summary; on a flagged check the box starts with the agent's note.
   "How to check" comes before the badge.
   Plain checks carry no label. A walkthrough step's screens sit, folded, with

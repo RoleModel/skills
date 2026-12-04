@@ -1127,8 +1127,8 @@
   const FLAG = {
     concern: { label: 'Potential concern', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 6 .1 0c.6 0 1 .5 1 1l-.4 6h-1.4l-.4-6c0-.5.5-1 1.1-1zm0 9.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>' },
   };
-  // A concern the reviewer raised: red, with a cracked circle, apart from the agent's amber warning.
-  const RAISED_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M11 2.6 A9.5 9.5 0 0 0 10 21.4"/><path d="M14 21.4 A9.5 9.5 0 0 0 13 2.6"/><path d="M12.5 2.5 10 8l4 3.5-3.5 5 2 5"/></svg>';
+  // A concern the reviewer raised: red, with a flag, apart from the agent's amber warning.
+  const RAISED_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M5 2h2v20H5zM8 3h11l-2.5 4.5L19 12H8z"/></svg>';
   const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
   function checksHtml(list, lettered) {
     return list.map((c, i) => {
