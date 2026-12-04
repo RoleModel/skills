@@ -1,0 +1,26 @@
+/* The diagram kit's colour and type tokens, light and dark. A host page that defines these names keeps its own. */
+:root{
+  --hh:57px;
+  --serif:"Review Serif","Source Serif 4",Charter,"Iowan Old Style",Georgia,serif;
+  --sans:"Review Sans","Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"Review Mono","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --measure:68ch;
+
+  --paper:#fdfdfb; --ink:#1b1a18; --ink-2:#55524c; --ink-3:#6d6961;
+  --rule:#e7e4dd; --rule-2:#cdc9c0; --wash:#f4f2ec; --wash-2:#ece9e2;
+  --link:#24539a; --pos:#2c6a3a; --neg:#a2342a; --warn:#835a0c;
+  --pos-wash:#e9f3ea; --neg-wash:#f9eae7; --warn-wash:#f8f0de;
+
+  /* The original page's names, kept as aliases: hand-written diagrams use them. */
+  --bg:var(--paper); --panel:var(--wash); --border:var(--rule); --text:var(--ink); --muted:var(--ink-3);
+  --accent:var(--link); --add-b:var(--pos); --del-b:var(--neg); --add-bg:var(--pos-wash); --del-bg:var(--neg-wash); --hunk:var(--wash);
+
+  --xc:#6d6961;--xs:#2c5a2e;--xn:#24539a;--xk:#8a2c48;--xl:#24539a;--xf:#5a3d8c;--xt:#8a5410;--xv:#8a5410;--xa:#2c6a3a;--xy:#24539a;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#151514; --ink:#e8e5de; --ink-2:#bdb9b0; --ink-3:#99958c;
+  --rule:#2b2a27; --rule-2:#403e3a; --wash:#1d1c1a; --wash-2:#252421;
+  --link:#93b3e6; --pos:#86bf90; --neg:#e3907f; --warn:#d8ad5e;
+  --pos-wash:#1c2a1f; --neg-wash:#2f1e1b; --warn-wash:#2a2416;
+  --xc:#99958c;--xs:#a9cfa0;--xn:#93b3e6;--xk:#e39bb3;--xl:#93b3e6;--xf:#c3a8ec;--xt:#e0b072;--xv:#e0b072;--xa:#86bf90;--xy:#93b3e6;
+}}
