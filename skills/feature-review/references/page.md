@@ -40,12 +40,15 @@ submit did.
   button reads **Skip** while the card is undecided and **Next** once it is
   added or ignored. Every recommendation can carry a note for the summary:
   one without comments shows it once added, filled with its question or
-  proposal to edit; one with comments has an optional **Add a note to the
-  summary**. The summary lists these notes under **Recommendations**, grouped
+  proposal; one with comments has an optional **Add a note to the
+  summary**. Notes read like posted comments, with **Edit** and **Remove**;
+  Edit opens the comment editor, where a change stays a draft until
+  **Update note** and **Cancel** restores the note. The summary lists these notes under **Recommendations**, grouped
   by code group, each led by the recommendation's title. A group's summary
   card lists its files under **Read the code**; each opens its diff in place.
-  Under them, **Add a note on this group** opens a box for a top-level comment
-  on the group; add as many as needed. Group notes go into the summary as
+  Under them, **Add a note on this group** opens the comment editor for a
+  top-level comment on the group; add as many as needed, each a card with
+  Edit and Remove. Group notes go into the summary as
   bullets under the group's title, before its recommendations. `y`/`n` decide
   (staying on the card), `j`/`k` (or arrows) step through, and the pills under the title jump within
   the group. Recommendations that belong to no group come first, as "Across the

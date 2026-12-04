@@ -936,7 +936,7 @@
       '<div class="efoot"><span class="hint">Markdown &middot; paste or drop files' +
       (opts.inline ? '' : ' &middot; &#8984;&#8629; to save &middot; Esc to cancel') + '</span>' +
       (opts.inline ? '' : '<button type="button" data-ed="cancel">Cancel</button><button type="button" data-ed="save" class="primary">' +
-        (draft.id ? 'Update comment' : draft.subject === 'reply' ? 'Add reply to review' : 'Add to review') + '</button>') + '</div>';
+        (opts.saveLabel || (draft.id ? 'Update comment' : draft.subject === 'reply' ? 'Add reply to review' : 'Add to review')) + '</button>') + '</div>';
     const ta = wrap.querySelector('textarea'), pv = wrap.querySelector('.epreview'), hint = wrap.querySelector('.hint');
     const hintText = hint.innerHTML;
     const atts = wrap.querySelector('.eatts'), picker = wrap.querySelector('input[type=file]');
@@ -944,6 +944,7 @@
     wrap.suggestable = () => !!(opts.suggest && opts.suggest());
     if (!opts.suggest) wrap.querySelector('[data-tool="suggest"]').remove();
     else wrap.querySelector('[data-tool="suggest"]').disabled = !wrap.suggestable();
+    if (opts.noAttach) wrap.querySelector('[data-tool="attach"]').remove();
     const changed = () => { draft.body = ta.value; if (opts.onInput) opts.onInput(); };
     ta.addEventListener('input', changed);
     const tell = (msg, err) => {
@@ -1501,14 +1502,51 @@
   // A note for the summary. Without comments it is what Add posts, so it shows once added; with
   // comments it is optional, folded until written.
   function noteHtml(r, st) {
-    const t = noteOf(r), box = '<textarea class="recnote" data-recnote="' + esc(r.rid) + '" rows="3" placeholder="A note for your review summary">' + esc(t) + '</textarea>';
-    const stt = '<span class="reccst' + (t.trim() ? ' yes' : '') + '">' + (t.trim() ? 'In your summary' : 'Empty notes are left out') + '</span><span class="sp"></span>';
-    if (!r.sids.length) return st === 'yes' ? '<div class="recnotebox">' + noteCard('Note for the summary', box, stt) + '</div>' : '';
-    // With comments the note is optional: one quiet link until written, Remove folds it away again.
-    if (!t.trim() && !openNotes.has(r.rid)) return '<div class="recnotebox"><button type="button" class="gnadd" data-recnoteadd="' + esc(r.rid) + '">Add a note to the summary</button></div>';
-    return '<div class="recnotebox">' + noteCard('Note for the summary', box, stt + '<button type="button" class="quiet" data-recnoterm="' + esc(r.rid) + '">Remove</button>') + '</div>';
+    const t = noteOf(r).trim(), acts = (rm) => (rm ? '<button type="button" class="quiet" data-recnoterm="' + esc(r.rid) + '">Remove</button>' : '') +
+      '<button type="button" data-recnoteed="' + esc(r.rid) + '">Edit</button>';
+    if (isEditing('r', r.rid, 0)) return '<div class="recnotebox">' + noteSlot + '</div>';
+    // Without comments the note is what Add posts, so it shows once added; Ignore takes it out.
+    if (!r.sids.length) return st === 'yes' ? '<div class="recnotebox">' + noteCard('Note for the summary', t || '_Nothing yet_', acts(false)) + '</div>' : '';
+    // With comments it is optional: one quiet link until written.
+    if (!t) return '<div class="recnotebox"><button type="button" class="gnadd" data-recnoteed="' + esc(r.rid) + '">Add a note to the summary</button></div>';
+    return '<div class="recnotebox">' + noteCard('Note for the summary', t, acts(true)) + '</div>';
   }
-  const openNotes = new Set();
+  function openNoteEditor(kind, key, idx) {
+    if (noteEdit && noteEdit.dirty()) { flash('Finish or cancel the open note first.'); return; }
+    const prev = noteEdit;
+    const cur = kind === 'g' ? (idx < 0 ? '' : state.groupNotes[key][idx]) : noteOf(findRec(key));
+    const draft = { body: cur, attachments: [] };
+    const done = () => { const was = noteEdit; noteEdit = null; redrawNote(was); };
+    const el = makeEditor(draft, {
+      noAttach: true, placeholder: kind === 'g' ? 'A note on this group for your review summary' : 'A note for your review summary',
+      saveLabel: cur ? 'Update note' : 'Add note',
+      onSave: () => {
+        const body = draft.body.trim();
+        if (kind === 'g') {
+          const list = state.groupNotes[key] = state.groupNotes[key] || [];
+          if (idx < 0) { if (body) list.push(body); } else if (body) list[idx] = body; else list.splice(idx, 1);
+          if (!list.length) delete state.groupNotes[key];
+        } else state.recNotes[key] = body;
+        save(); done();
+      },
+      onCancel: done,
+    });
+    el.querySelector('.eloc').textContent = kind === 'g' ? 'Note on ' + (key || 'Across the change') : 'Note for the summary';
+    noteEdit = { kind, key, idx, el, dirty: () => draft.body.trim() !== String(cur).trim() };
+    if (prev) redrawNote(prev);
+    redrawNote(noteEdit);
+    el.querySelector('textarea').focus();
+  }
+  function redrawNote(n) {
+    if (!n) return;
+    if (n.kind === 'g') { const box = rv.querySelector('.gnotes'); if (box) box.outerHTML = gnotesHtml(recGroups[pos.g]); }
+    else redrawRec(findRec(n.key));
+    mountNoteEditor();
+  }
+  function mountNoteEditor() {
+    const slot = noteEdit && rv.querySelector('.noteedit');
+    if (slot && !slot.contains(noteEdit.el)) slot.appendChild(noteEdit.el);
+  }
   function recHtml(r) {
     const st = recStatus(r), sugs = suggestions.filter((s) => r.sids.includes(s.sid)), n = sugs.length;
     const inReview = sugs.filter((s) => accepted(s.sid)).length;
@@ -1661,17 +1699,20 @@
   // Notes on the group as a whole: tucked behind one quiet link until the reviewer writes one.
   // Each goes into the summary under the group's title.
   const gKey = (G) => (G.sec && G.sec.title) || '';
-  // A note is a card like a comment: what it is on in the header, the text, and its state and
-  // Remove in the footer.
-  const noteCard = (head, box, foot) => '<div class="recc notecard"><div class="svfile">' + head + '</div>' + box +
-    '<div class="reccfoot">' + foot + '</div></div>';
+  // A note reads like a posted comment: a card with what it is on, its text, and Edit and Remove.
+  // Edit opens the same editor as a comment, so a change is a draft until Update, and Cancel goes
+  // back to what was there. One note is edited at a time.
+  let noteEdit = null; // { kind: 'g' | 'r', key, idx (-1 for a new group note), el }
+  const isEditing = (kind, key, idx) => !!noteEdit && noteEdit.kind === kind && noteEdit.key === key && noteEdit.idx === idx;
+  const noteCard = (head, body, acts) => '<div class="recc notecard"><div class="svfile">' + head + '</div>' +
+    '<div class="md">' + mdHtml(body) + '</div><div class="reccfoot"><span class="reccst yes">In your summary</span><span class="sp"></span>' + acts + '</div></div>';
+  const noteSlot = '<div class="noteedit"></div>';
   function gnotesHtml(G) {
-    const list = state.groupNotes[gKey(G)] || [], name = esc(gKey(G) || 'Across the change');
-    return '<div class="gnotes" data-gkey="' + esc(gKey(G)) + '">' +
-      list.map((t, i) => noteCard('Note on ' + name, '<textarea rows="3" data-gnote="' + i + '" placeholder="A note on this group for your review summary">' + esc(t) + '</textarea>',
-        '<span class="reccst' + (t.trim() ? ' yes' : '') + '">' + (t.trim() ? 'In your summary' : 'Empty notes are left out') + '</span><span class="sp"></span>' +
-        '<button type="button" class="quiet" data-gnrm="' + i + '">Remove</button>')).join('') +
-      '<button type="button" class="gnadd" data-gnadd>' + (list.length ? 'Add another note' : 'Add a note on this group') + '</button></div>';
+    const k = gKey(G), list = state.groupNotes[k] || [], name = esc(k || 'Across the change');
+    return '<div class="gnotes" data-gkey="' + esc(k) + '">' +
+      list.map((t, i) => isEditing('g', k, i) ? noteSlot : noteCard('Note on ' + name, t,
+        '<button type="button" class="quiet" data-gnrm="' + i + '">Remove</button><button type="button" data-gned="' + i + '">Edit</button>')).join('') +
+      (isEditing('g', k, -1) ? noteSlot : '<button type="button" class="gnadd" data-gnadd>' + (list.length ? 'Add another note' : 'Add a note on this group') + '</button>') + '</div>';
   }
   function gistHtml(G) {
     return '<article class="gist">' + (G.why ? '<p class="lede">' + esc(G.why) + '</p>' : '') +
@@ -1714,6 +1755,7 @@
     if (gv) { if (G.diags.length) gv.replaceWith(figures(G.diags)); else gv.remove(); }
     mountRecVisuals(rv);
     mountRecEditor();
+    mountNoteEditor();
   }
   // Skip while the item in view is undecided; once it is added or ignored, Next.
   function syncFlowNext() {
@@ -1780,6 +1822,7 @@
       const now = rv.querySelector('.rec[data-rid="' + r.rid + '"]');
       mountRecVisuals(now);
       mountRecEditor();
+      mountNoteEditor();
     }
     const p = rv.querySelector('.pills');
     if (p) p.innerHTML = pillsHtml();
@@ -1846,24 +1889,19 @@
     body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
   }, true);
   rv.addEventListener('click', (e) => {
-    const na = e.target.closest('[data-recnoteadd],[data-recnoterm]');
-    if (na) {
-      const rid = na.dataset.recnoteadd || na.dataset.recnoterm, rec = findRec(rid);
-      if (na.dataset.recnoteadd) openNotes.add(rid); else { openNotes.delete(rid); delete state.recNotes[rid]; save(); }
-      redrawRec(rec);
-      const ta = rv.querySelector('[data-recnote="' + rid + '"]');
-      if (ta) ta.focus();
-      return;
-    }
-    const ga = e.target.closest('[data-gnadd],[data-gnrm]');
-    if (ga) {
-      const box = ga.closest('.gnotes'), k = box.dataset.gkey, list = state.groupNotes[k] = state.groupNotes[k] || [];
-      if (ga.dataset.gnrm != null) list.splice(+ga.dataset.gnrm, 1); else list.push('');
-      if (!list.length) delete state.groupNotes[k];
-      save();
-      box.outerHTML = gnotesHtml(recGroups[pos.g]);
-      const tas = rv.querySelectorAll('.gnotes textarea');
-      if (ga.dataset.gnadd != null && tas.length) tas[tas.length - 1].focus();
+    const ne = e.target.closest('[data-recnoteed],[data-recnoterm],[data-gnadd],[data-gned],[data-gnrm]');
+    if (ne) {
+      const d = ne.dataset, gk = (ne.closest('.gnotes') || {}).dataset;
+      if (d.recnoteed) openNoteEditor('r', d.recnoteed, 0);
+      else if (d.gnadd != null) openNoteEditor('g', gk.gkey, -1);
+      else if (d.gned != null) openNoteEditor('g', gk.gkey, +d.gned);
+      else if (d.recnoterm) { state.recNotes[d.recnoterm] = ''; save(); redrawRec(findRec(d.recnoterm)); }
+      else {
+        const list = state.groupNotes[gk.gkey] || [];
+        list.splice(+d.gnrm, 1);
+        if (!list.length) delete state.groupNotes[gk.gkey];
+        save(); redrawNote({ kind: 'g' });
+      }
       return;
     }
     const rx = e.target.closest('[data-react]');
@@ -1910,12 +1948,7 @@
   });
   // The response box writes the reply as you type; leaving it redraws the card's state.
   rv.addEventListener('input', (e) => {
-    const gn = e.target.closest('[data-gnote]');
-    const card = e.target.closest('.notecard'), stt = card && card.querySelector('.reccst');
-    if (stt) { const on = !!e.target.value.trim(); stt.classList.toggle('yes', on); stt.textContent = on ? 'In your summary' : 'Empty notes are left out'; }
-    if (gn) { const k = gn.closest('.gnotes').dataset.gkey; state.groupNotes[k][+gn.dataset.gnote] = gn.value; save(); return; }
-    const note = e.target.closest('[data-recnote]');
-    if (note) { state.recNotes[note.dataset.recnote] = note.value; save(); return; }
+
     const box = e.target.closest('[data-rrreply]');
     if (box) setRrReply(findRec(box.dataset.rrreply), box.value);
   });
