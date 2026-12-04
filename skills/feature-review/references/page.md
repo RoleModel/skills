@@ -41,12 +41,12 @@ submit did.
   added or ignored. Every recommendation can carry a note for the summary:
   one without comments shows it once added, filled with its question or
   proposal to edit; one with comments has an optional **Add a note to the
-  summary**. The summary lists these notes under **Recommendations**, grouped
-  by code group, each led by the recommendation's title. A group's summary
+  summary**. The summary lists these notes grouped by code group, each group
+  under its own bold title, each note led by the recommendation's title. A group's summary
   card lists its files under **Read the code**; each opens its diff in place.
   Under them, **Add a note on this group** opens a box for a top-level comment
-  on the group; add as many as needed. Group notes go into the summary under
-  the group's title, before its recommendations. `y`/`n` decide
+  on the group; add as many as needed. Group notes go into the summary as
+  bullets under the group's title, before its recommendations. `y`/`n` decide
   (staying on the card), `j`/`k` (or arrows) step through, and the pills under the title jump within
   the group. Recommendations that belong to no group come first, as "Across the
   change". The sidebar is an outline of every group: the current one is open,
@@ -106,8 +106,9 @@ In the page:
     unchecked feature checks, suggested comments not taken, stale comments),
     each a link to where it is decided; only stale comments block submitting;
   - the summary editor, whose **Preview the full review** tab shows the whole
-    body as it will post: the summary, then the **Recommendations** and
-    **Feature concerns** the page adds, then a line on the comments that ride
+    body as it will post: the summary, then the notes and
+    recommendations by group (each under its bold title) and the **Feature
+    concerns** the page adds, then a line on the comments that ride
     along. A line under it says what will be posted;
   - one button per verdict, each of which submits: **Request changes**,
     **Comment**, **Approve with suggestions** (the comments are optional

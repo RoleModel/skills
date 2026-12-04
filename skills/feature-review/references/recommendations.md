@@ -131,8 +131,8 @@ spec for a user from another org". The reviewer chooses **Add** or **Ignore**.
   inline in the Code mode as suggested comments. Ignore leaves them out.
 - **No comments**: a point that isn't about one line, such as the approach,
   the scope, a missing case, a cross-file risk, release notes or a follow-up
-  ticket. These are as welcome as the commented ones. Add puts `body`, or
-  else `title: why`, to the review summary under **Recommendations**.
+  ticket. These are as welcome as the commented ones. Add puts its title
+  and note in the review summary, under its group's title.
 - **`group`**: the group title it belongs to, so it shows on that card. Leave
   it out for points that span the change; they show first, under "Across the
   change".
