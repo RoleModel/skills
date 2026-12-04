@@ -3,9 +3,9 @@ name: prebuild
 description: >
   Run a pre-build session on a Linear card before implementation starts. The
   card owner and a teammate go through a short browser presenter together.
-  Each slide pairs context Claude has verified (a diagram, plus facts with
-  file or card refs) with one pointed question, and gives the team a board for
-  notes and whiteboard photos. Depth scales with the card's estimate. Afterwards
+  Each slide turns one gap Claude verified in the card or code into one
+  pointed question, with a diagram only where one helps, and gives the team a
+  board for notes and whiteboard photos. Depth scales with the card's estimate. Afterwards
   Claude writes a short summary of decisions and open questions, and posts it
   to Linear only if asked. This is the teammate stage after brave-breakdown.
   Trigger when someone runs `/prebuild <ISSUE-ID>`, or says "prebuild this",
@@ -20,9 +20,9 @@ metadata:
 # Pre-build session
 
 This skill gets two people talking about the same task, using real information.
-Claude does the homework, and each slide gives that homework a diagram, a few
-facts and one question. The team discusses it and writes on the board. Keep
-text short and prefer diagrams. Never hand the team a document to read.
+Claude does the homework, and each slide turns one thing it found into one
+question. The team discusses it and writes on the board, which sits right
+under the question. Keep text short. Never hand the team a document to read.
 
 Usage: `/prebuild <ISSUE-ID> [--assist interviewer|nudge|strawman] [--async]`
 
@@ -44,17 +44,15 @@ look for a "BRAVE Breakdown" heading in this conversation first, then in the
 card's description and comments.
 
 **When there is one, build from it:**
-- **Skip the prerequisite questions** it already answers, such as scope and
-  exclusions.
-- **Shorten the explain-back** to one line: "Built from your breakdown:
-  <approach in a sentence>. Still right?"
-- **Turn its scope, approach and estimate into `constraint` facts** with
-  `"ref": "BRAVE breakdown"`, so the teammate can challenge them.
-- **Put its risks and open questions on the boards** they belong to, as
-  pre-filled notes marked Open (see `notes` under Build the deck). These are
-  the owner's own words, so this is allowed even in `interviewer` mode.
-- **Spend prep finding what the breakdown missed:** stale card text, hidden
-  reach, colliding work. Those are the gaps the teammate session is for.
+- Skip questions it already answers, and shorten the explain-back to "Built
+  from your breakdown: <approach in a sentence>. Still right?", plus the
+  Assumed and Gaps lists from Explain it back.
+- Its approach and scope become the `stance` on the slide they answer, so the
+  teammate can challenge them; its rules can be a slide's `why`.
+- Its risks and open questions go on their boards as `notes` marked Open.
+  They're the owner's own words, so this is allowed even in `interviewer` mode.
+- Spend prep on what it missed: stale card text, hidden reach, colliding
+  work. Those are the gaps the teammate session is for.
 
 **When there isn't one** and the card is 8 points or more, offer to run
 `brave-breakdown` first. Don't insist.
@@ -63,9 +61,9 @@ card's description and comments.
 | Size | Session |
 |---|---|
 | 1–2 pts | No session. Ask "Anything surprising here?" in chat, then stop. |
-| 4 pts | Picture, Approach, Done when |
-| 8 pts | + Scope, Risks, Dependencies |
-| 16–32 pts or `Epic` | All six slides, with fuller diagrams. Consider splitting the card. |
+| 4 pts | Picture + up to 2 question slides |
+| 8 pts | Picture + up to 4 |
+| 16–32 pts or `Epic` | Picture + up to 6. Consider splitting the card. |
 | No estimate | Ask the owner to size it first. |
 
 The owner may move the tier up or down by one. Record their reason.
@@ -84,51 +82,52 @@ Drawing set PDF ──┬──▶ Top
                   └┄┄▶ Right?  (new, the card's ask)
 ```
 
-Ask: "Is this the task?" Correct it until they agree. This is
-the first check, and it catches misunderstandings before the teammate is in
-the room. If you're building from a breakdown, use its one-line form instead
-(see Look for a breakdown).
+Draw anything you assumed dashed (`┄` in text). Under the diagram, add up to
+three bullets each, and leave a list out when it's empty:
+- **Assumed:** what the summary relies on that neither the card nor the
+  code confirms, e.g. "Archiving can be undone (the card doesn't say)".
+- **Gaps so far:** what prep found that could change the plan (see `why` in
+  `references/deck.md`), each with its ref.
+
+Ask: "Is this the task, and are the assumptions right?" Correct it until they
+agree. A corrected assumption can become a `why` where a question depends on
+it, one still unsure becomes an Open note, and each gap is a candidate for a
+question slide.
 
 ### Build the deck
 Make the session folder `~/.prebuild/<ISSUE-ID>/` and write `deck.json` to it.
 Read `references/deck.md` for the format before writing it.
 
-Slides, in order (include the ones the tier calls for):
-
-| id | Topic | Context to show | `board` |
-|---|---|---|---|
-| `picture` | The task in one picture | The corrected explain-back diagram, before and after | `stickies` (corrections) |
-| `approach` | Approach | The files and classes that change, and the existing pattern it follows | `stickies` |
-| `scope` | Scope | The affected areas, with the boundary drawn | `columns` In / Out |
-| `done` | Done when | Specs and screens touched, plus the acceptance criteria | `stickies` |
-| `risks` | Risks and edge cases | Messy or legacy data, shared code, ordering, scale | `risks` |
-| `deps` | Dependencies | Related cards and what must land first | `stickies` |
+Slides, in order:
+1. **`picture`**: the task in one picture. The corrected explain-back
+   diagram, before and after, with a `stickies` board for corrections. No
+   `why`.
+2. **Question slides**, one per gap, most plan-changing first, up to the
+   cap. Find gaps by checking approach, scope, done when, risks and edge
+   cases, and dependencies; these find questions but never name slides.
+   `board`: `columns` to sort things (In / Out), `risks` to rate them,
+   otherwise `stickies`.
 
 Rules for slides:
-- **One question per slide.** Point it at the evidence, e.g. "Which of these…",
+- **No gap, no slide.** Every question slide has a `why`: a gap, or a
+  constraint the question depends on. Fewer gaps than the cap means fewer
+  slides; tell the owner, and offer to skip the session if there are none.
+- **One question per slide.** Point it at the `why`, e.g. "Which of these…",
   "What breaks if…". Never ask anything as vague as "Any thoughts on scope?".
-- **A diagram on every slide** where there's something to draw. Read
-  `references/diagrams.md` before writing the first one, and render-check
-  every slide with its `diagramCheck()` before showing the owner the deck.
-- **Facts:** two to four per slide, each verified and with a `ref`. Tag each
-  `gap`, `constraint` or `context` (defined in `references/deck.md`). A gap is
-  anything that would make the owner say "huh, I didn't account for that".
-  Aim for at least one per slide. If prep finds none anywhere, tell the
-  owner, since that's worth knowing too.
-- **No prose paragraphs.** If something needs explaining, it belongs in the
-  diagram.
+- **A diagram only when it earns its place** ("When to draw one" in
+  `references/diagrams.md`; read it first). Most question slides have none;
+  `picture` always does. Render-check each with `diagramCheck()`.
+- **No fact lists or prose.** Background no question needs stays out.
 
 ### Assist level
 Use `--assist` if given. Otherwise use `assist:` from `~/.claude/prebuild.yml`.
 If neither is set, use `interviewer`.
-- **`interviewer`** (default): facts and diagrams only. No opinions, and
-  nothing pre-filled on the boards.
+- **`interviewer`** (default): verified findings and diagrams only. No
+  opinions, and nothing pre-filled on the boards.
 - **`nudge`**: one hidden "Did you consider…" hint per slide (`consider`).
 - **`strawman`**: draft answers on the boards for the team to keep, edit or
   delete (`seed`).
-
-At any level, the owner's own breakdown can go on the boards as real notes
-(`notes`).
+- At any level, the owner's own words can go on as `stance` and `notes`.
 
 ### Owner reviews the deck
 Show the owner a short list of the slides (topic, question, a one-line summary
@@ -136,9 +135,6 @@ of the diagram) and ask what to cut, reword or add. Rewrite `deck.json` until
 they're happy. Don't start the session before they approve the deck.
 
 ## 2. Session: owner pass first, then live on what's still Open
-
-The aim is to answer as much as possible before anyone else is pulled in, so
-the live session stays short.
 
 Start the server in the background:
 
@@ -150,35 +146,24 @@ If port 8765 is taken, pick another and use it in the URLs below.
 
 ### 2a. Owner pass (async, owner alone)
 Open `http://localhost:8765/` in your client's browser pane if it has one, or
-with `open` if not. Tell the owner:
-- Go through every slide alone and answer what you can on the boards.
-- For anything you can't settle alone, pick **? Open question** in the box
-  under each board before writing it (it goes back to Note after each one).
-  For an existing note, hover over it and press `?`. Press Enter or **Add**
-  to add a note (Shift+Enter for a new line); anything still typed when you change slides is added too.
-- Use **Add photo** to snap a real whiteboard, or open the **Whiteboard** row above Notes to draw:
-  **Inline** in the slide, or a **Live session** on excalidraw.com for a remote
-  teammate (see `references/whiteboard.md`).
-- Everything saves as you go. Say "done" when you've been through it all.
+with `open` if not. Tell the owner to go through every slide alone, answer
+what they can on the boards, write anything they can't settle as an **Open
+question** (or press **Open** on an existing note), and say "done" at the
+end. Everything saves as they go. The whiteboard is in
+`references/whiteboard.md` if they ask. Then stay quiet until they say done.
 
-Then stay quiet until they say done.
+### 2b. Live session, only if something is Open
+Read `board.json` and count the Open notes per slide, ignoring untouched
+drafts. If none are Open, say so and go straight to wrap-up. Otherwise list
+them in chat (slide and note, one bullet each) and ask whether to run a live
+session with a teammate now or wrap up with them as open questions. With
+`--async`, skip the question and wrap up.
 
-### 2b. Decide whether a live session is needed
-Read `board.json` and count the Open notes per slide (ignore untouched drafts).
-- **None Open:** say so and go straight to wrap-up. No meeting needed.
-- **Some Open:** list them in chat (slide and note, one bullet each) and ask
-  whether to run a live session with a teammate now, or to wrap up with them as
-  open questions. With `--async`, skip the question and wrap up.
-
-### 2c. Live session (owner and teammate, Open items only)
-Open `http://localhost:8765/?open`. That view shows only the slides that still
-have Open notes, with settled notes dimmed for context. Tell them:
-- Talk through each Open note. When it's settled, turn its `?` off and add the
-  answer as a note.
-- Anything still unsettled at the end stays Open and becomes an open question.
-- Say "done" at the end. If they use Granola, it's worth recording the meeting.
-
-Then stay quiet. Answer questions only if they ask you directly.
+For a live session, open `http://localhost:8765/?open`. It shows only slides
+with Open notes, with settled notes dimmed. Tell them to talk through each
+one, turn **Open** off and add the answer once it's settled, and say "done"
+at the end. Anything still Open becomes an open question. If they use
+Granola, it's worth recording. Then stay quiet unless asked directly.
 
 ## 3. Wrap-up (Claude)
 
@@ -189,43 +174,14 @@ Then stay quiet. Answer questions only if they ask you directly.
    fold in what the team added, crossed out or moved.
 2. **Granola** (only if you have Granola tools): ask the owner whether the
    meeting was recorded. If it was, find it (search by the card title or the
-   session time) and pull in decisions or concerns that never reached the board. Mark
-   them *(from discussion)*. If the notes aren't ready yet, say so and carry on.
-3. Skip drafts the team left untouched (`draft: true`).
-4. Redraw the picture diagram with the team's corrections applied, as plain
-   Mermaid (Linear renders it in comments).
-5. Stop the server.
+   session time) and pull in decisions or concerns that never reached the
+   board. If the notes aren't ready yet, say so and carry on.
+3. Redraw the picture diagram with the team's corrections applied.
+4. Stop the server.
 
-Write the summary. Keep it to about half a screen, and leave out empty sections:
-
-````markdown
-### Pre-build: <ISSUE-ID> <title>
-_<tier> · <live with <names> | async>_
-
-```mermaid
-<corrected task diagram>
-```
-
-**Approach**
-- <step, in order>
-
-**In scope:** <items> · **Out of scope:** <items>
-
-**Done when**
-- [ ] <check>
-
-**Risks**
-- <risk> (likelihood/impact) — <mitigation, if discussed>
-
-**Open questions**
-- <question>
-````
-
-Use plain bullets for every list. The only exception is **Done when**, which
-uses checkboxes because people tick it off. Never use numbered lists.
-
-Always save the summary to `~/.prebuild/<ISSUE-ID>/summary.md`. It stays on
-the owner's machine, so this isn't sharing.
+Write the summary in the format in `references/summary.md`, and always save
+it to `~/.prebuild/<ISSUE-ID>/summary.md`. It stays on the owner's machine,
+so this isn't sharing.
 
 ## 4. Share
 
@@ -239,6 +195,5 @@ In live mode, list **Keep it here** first. In async mode, list **Post to
 Linear** first. Never post without an explicit yes. Once the owner has chosen,
 the skill is done.
 
-The presenter's wrap-up screen has its own **Copy as Markdown** button, which
-copies the raw boards straight away. Mention it when someone wants to share
-the notes before you've written the summary.
+If someone wants to share the notes before the summary exists, the
+presenter's wrap-up screen has its own **Copy as Markdown** button.
