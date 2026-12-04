@@ -270,9 +270,15 @@ A re-review stays on the delta:
   commits (`git log --oneline <since>..<head>`) and what they do, as the
   `author` digest or the start of the feature section.
 - **Go through the earlier threads and comments** (the `threads:` line, and
-  your saved `tmp/review/<slug>.review.md` if there is one) and say which ones
-  the new work addresses and which are still open. Recommend resolving or
-  replying to each rather than repeating it.
+  your saved `tmp/review/<slug>.review.md` if there is one) and put one entry
+  per thread you started in the guide's `rereview` list: whether the new work
+  addressed it, how, what is still open, a suggested reply, and a before/after
+  `compare` when a picture shows the change faster than words. The page shows
+  them as a **Re-review** section above "Across the change", with the comment,
+  the replies since (each can get a reaction) and a response box that posts as
+  a reply on the thread. The `rereview:` line says how many of your threads are
+  covered; cover them all rather than repeating them as new comments. Format:
+  `references/recommendations.md`.
 - **Review only the delta.** Recommendations and checks are about the new
   changes; earlier code comes in only where the new work depends on it.
 

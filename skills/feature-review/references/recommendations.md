@@ -238,3 +238,34 @@ instead whenever two or more ask for the same thing.
 - The submit page lists every recommendation with its decision, and the open
   ones link back here. The review JSON and Markdown carry the decisions, so an
   agent reading a saved review knows what was accepted.
+
+## Re-review entries
+
+On a re-review, the guide's `rereview` list answers each thread you started in
+the earlier review. The page shows them first, above "Across the change".
+
+```json
+"rereview": [
+  { "thread": "PRRT_kwDO...", "title": "Share the arrow helpers", "status": "addressed",
+    "how": "Both helpers now call `arrowPath()`.",
+    "reply": "Thanks, that reads much better.",
+    "visuals": [{ "kind": "compare", "title": "Arrow helpers",
+      "before": { "kind": "structure", "nodes": [...], "edges": [...] },
+      "after": { "kind": "structure", "nodes": [...], "edges": [...] } }] },
+  { "thread": "PRRT_kwDO...", "status": "partly",
+    "how": "`.dim` is in the list now.", "still": "There is still no worked example." }
+]
+```
+
+- `thread` is the thread id from the `threads-src` island (the GraphQL `PRRT_` id).
+  The build fails on an id that isn't on the PR.
+- `status` is `addressed`, `partly`, `open` or `declined` (the author disagreed
+  and said why). Anything but `addressed` should say what is left in `still`.
+- `title` defaults to the comment's first line; `reply` fills the response box
+  only when the reviewer chooses it.
+- `visuals` take any diagram kind. A `compare` of the code or screen before and
+  after the fix is the usual one.
+
+The reviewer can reply, react to the comments others added since (reactions
+are posted to GitHub after the review), or mark the entry done or left.
+

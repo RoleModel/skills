@@ -270,7 +270,7 @@ if (pr && !has('--no-threads')) {
         if (!comments.length) continue;
         threads.push({ id: t.id, path: t.path, subject: t.subjectType === 'FILE' ? 'file' : 'line', side: t.diffSide || 'RIGHT',
           line: t.line, start_line: t.startLine, start_side: t.startDiffSide, original_line: t.originalLine,
-          resolved: t.isResolved, outdated: t.isOutdated, comments });
+          resolved: t.isResolved, outdated: t.isOutdated, mine: comments[0].author === pr.viewer, comments });
       }
       after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
     } while (after);
@@ -287,7 +287,7 @@ if (pr && !has('--no-threads')) {
 //     suggestions: [{path, line?, side?, start_line?, start_side?, body}] }
 // with groups in relevance order, plus an optional `overview` (feature, shape,
 // diagrams) for the page's first step. Validated against the diff after the build.
-let guide = { groups: [], suggestions: [], recommendations: [], overview: null };
+let guide = { groups: [], suggestions: [], recommendations: [], overview: null, rereview: [] };
 const groupsPath = opt('--groups');
 if (groupsPath) {
   let g;
@@ -317,6 +317,9 @@ if (groupsPath) {
     suggestions: (g.suggestions || []).concat(recommendations.flatMap((r) => r.comments.map((c) => Object.assign({}, c, { rec: r.id })))),
     recommendations: recommendations.map(({ comments, ...r }) => Object.assign(r, { comments: comments.length })),
     overview: g.overview || null,
+    // Re-review: one entry per earlier thread, saying how the new work answers it.
+    rereview: (g.rereview || []).map((e) => ({ thread: e.thread, title: e.title || '', status: e.status || 'open',
+      how: e.how || '', still: e.still || '', reply: e.reply || '', visuals: e.visuals || [] })),
   };
 }
 
@@ -348,6 +351,7 @@ if (guide.overview) {
 }
 guide.groups.forEach((g) => g.visuals.forEach(inlineMedia));
 guide.recommendations.forEach((r) => r.visuals.forEach(inlineMedia));
+(guide.rereview || []).forEach((e) => e.visuals.forEach(inlineMedia));
 
 // --- principles ----------------------------------------------------------------
 // A recommendation can name the guide section it rests on. The build copies that section into the
@@ -540,6 +544,15 @@ if (groupsPath) {
     r.visuals.forEach((d, j) => { for (const p of DIAG.problems(d, `${at} visual ${j + 1}`)) { console.error(p); bad++; } });
     r.checks.forEach((k) => { if (!checkIds.has(k)) { console.error(`${at} names an unknown check id "${k}" (give the check an "id")`); bad++; } });
   });
+  const threadIds = new Set(threads.map((t) => t.id));
+  guide.rereview.forEach((e, i) => {
+    const at = `rereview: ${e.title ? `"${e.title}"` : i + 1}`;
+    if (!e.thread) { console.error(`${at} names no thread`); bad++; }
+    else if (!threadIds.has(e.thread)) { console.error(`${at} names thread ${e.thread}, which is not on this PR`); bad++; }
+    if (!['addressed', 'partly', 'open', 'declined'].includes(e.status)) { console.error(`${at} has unknown status "${e.status}" (addressed, partly, open or declined)`); bad++; }
+    if (e.status !== 'addressed' && !e.still) console.error(`${at} is ${e.status} but says nothing in "still"`);
+    e.visuals.forEach((d, j) => { for (const p of DIAG.problems(d, `${at} visual ${j + 1}`, dctx)) { console.error(p); bad++; } });
+  });
   principleProblems.forEach((p) => console.error(p));
   if (bad) { console.error(`groups check FAILED (${bad} problem(s))`); process.exit(1); }
   const loose = byName.size - seen.size;
@@ -571,6 +584,13 @@ console.error(pr ? `pr: ${pr.owner}/${pr.repo}#${pr.number} at ${commitId.slice(
 if (description) console.error(`description: ${description.body.length} chars, ${Object.keys(description.images).length} image(s) from the PR` +
   (description.files.length ? ` (saved in ${path.dirname(description.files[0].file)})` : ''));
 if (pr && !has('--no-threads')) {
+  // On a re-review every thread you started should be in guide.rereview.
+  if (lastReview) {
+    const mine = threads.filter((t) => t.mine), covered = new Set(((guide && guide.rereview) || []).map((e) => e.thread));
+    const missing = mine.filter((t) => !covered.has(t.id));
+    console.error(`rereview: ${mine.length - missing.length}/${mine.length} of your earlier threads covered` +
+      (missing.length ? `; add ${missing.map((t) => t.id).join(', ')} to "rereview"` : ''));
+  }
   const here = threads.filter((t) => byName.has(t.path));
   const open = here.filter((t) => !t.resolved).length;
   console.error(`threads: ${here.length} on files in this diff (${open} unresolved)` +

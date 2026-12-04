@@ -1074,3 +1074,15 @@ details.recchecks{border-left:0;padding-left:0}
 @media (prefers-color-scheme:dark){:root.hc{--hc-addw:#1e5a2b;--hc-delw:#6e2117}}
 .hc tr.a td.c mark,.hc td.ra mark{background:var(--hc-addw)}
 .hc tr.d td.c mark,.hc td.rd mark{background:var(--hc-delw)}
+
+/* Re-review: earlier comments, how they were answered, and the reply and reactions to send back. */
+.rrtag{font:600 13px var(--sans);white-space:nowrap;color:var(--ink-3)}
+.rrtag.addressed{color:var(--pos)}.rrtag.partly{color:var(--warn)}.rrtag.open{color:var(--neg)}.rrtag.declined{color:var(--link)}
+.rrorig,.rrposts,.rrreply{margin-top:14px;max-width:var(--measure)}
+.rrorig .md{border-left:3px solid var(--rule);padding-left:10px}
+.rrreact{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.rrreact button{border:1px solid var(--rule);background:none;border-radius:999px;padding:1px 8px;font-size:13px;cursor:pointer;opacity:.7}
+.rrreact button:hover{opacity:1}
+.rrreact button.on{opacity:1;border-color:var(--link);background:var(--wash)}
+.rrreply textarea{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
+.rrreply button{margin-top:6px}

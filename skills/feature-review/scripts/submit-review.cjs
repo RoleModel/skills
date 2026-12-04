@@ -187,17 +187,26 @@ function postReview(review, opts = {}) {
   let body = unattach(review.body, review.attachments).trim() + foldSection(folded);
   body = body.trim();
   if (folded.length) notes.push(`${folded.length} comment(s) will be added to the review summary because GitHub cannot anchor them inline.`);
-  if (!body && !inline.length && !files.length && !replies.length && event !== 'APPROVE') throw new Error('Nothing to submit: add a summary or at least one comment, or approve.');
+  // Reactions aren't part of a review on GitHub; they go on each comment after it.
+  const reactions = (review.reactions || []).filter((x) => x && x.comment_id && x.content);
+  const reviewEmpty = !body && !inline.length && !files.length && !replies.length && event !== 'APPROVE';
+  if (reviewEmpty && !reactions.length) throw new Error('Nothing to submit: add a summary or at least one comment, or approve.');
 
   const payload = { commit_id: commitId, event, body, comments: inline };
-  const result = { dryRun, url: null, inline: inline.length, fileComments: files.length, replies: replies.length, folded: folded.length, notes,
+  const result = { dryRun, url: null, inline: inline.length, fileComments: files.length, replies: replies.length, reactions: reactions.length, folded: folded.length, notes,
     payload, fileThreads: files, threadReplies: replies.map((r) => ({ thread: r.thread, body: r.body })) };
   if (dryRun) return result;
 
+  const react = () => reactions.forEach((x) => {
+    try { gh(['api', '-X', 'POST', `repos/${repo}/pulls/comments/${x.comment_id}/reactions`, '-f', `content=${x.content}`]); }
+    catch (e) { notes.push(`GitHub rejected the ${x.content} reaction on comment ${x.comment_id}.`); }
+  });
+  if (reviewEmpty) { react(); return result; }
   const reviews = `repos/${repo}/pulls/${pr.number}/reviews`;
   if (!files.length && !replies.length) {
     const res = JSON.parse(gh(['api', '-X', 'POST', reviews, '--input', '-'], JSON.stringify(payload)));
     result.url = res.html_url;
+    react();
     return result;
   }
 
@@ -225,6 +234,7 @@ function postReview(review, opts = {}) {
   try {
     const res = JSON.parse(gh(['api', '-X', 'POST', `${reviews}/${pending.id}/events`, '--input', '-'], JSON.stringify({ event, body })));
     result.url = res.html_url;
+    react();
   } catch (e) {
     throw new Error(`A pending review (${pending.id}) was created but could not be submitted:\n${e.message}\nOpen ${live.url} to submit or discard it.`);
   }
@@ -242,10 +252,10 @@ if (require.main === module) {
   catch (e) { console.error(`error: cannot read review JSON: ${e.message}`); process.exit(2); }
   try {
     const r = submitReview(review, { dryRun: argv.includes('--dry-run') });
-    if (r.dryRun) console.log(JSON.stringify({ payload: r.payload, fileThreads: r.fileThreads, threadReplies: r.threadReplies }, null, 2));
+    if (r.dryRun) console.log(JSON.stringify({ payload: r.payload, fileThreads: r.fileThreads, threadReplies: r.threadReplies, reactions: review.reactions || [] }, null, 2));
     r.notes.forEach((n) => console.error('note: ' + n));
     console.error(`${r.dryRun ? 'would post' : 'posted'}: ${r.inline} inline, ${r.fileComments} file, ${r.replies} repl${r.replies === 1 ? 'y' : 'ies'}, ` +
-      `${r.folded} folded into summary`);
+      `${r.reactions} reaction(s), ${r.folded} folded into summary`);
     if (r.url) console.log(r.url);
   } catch (e) {
     console.error('error: ' + e.message);

@@ -59,9 +59,10 @@
   const load = (k, d) => { try { return JSON.parse(store.get(k) || 'null') || d; } catch (e) { return d; } };
   let viewed = load(KEY, {});
   const saveViewed = () => store.set(KEY, JSON.stringify(viewed));
-  const state = Object.assign({ comments: [], dismissed: [], body: '', bodyAttachments: [], event: META.event || 'COMMENT', submitted: null, checks: {}, recs: {}, autoYes: {} },
+  const state = Object.assign({ comments: [], dismissed: [], body: '', bodyAttachments: [], event: META.event || 'COMMENT', submitted: null, checks: {}, recs: {}, autoYes: {}, reactions: {} },
     load(KEY + ':review', {}));
   state.autoYes = state.autoYes || {};
+  state.reactions = state.reactions || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -106,9 +107,11 @@
   // they only sit inline when this page shows the head; otherwise they're
   // listed at the top of their file.
   const threadsInline = !PR || META.commitId === PR.headSha;
-  const threads = readJSON('threads-src', []).filter((t) => byName.has(t.path))
-    .map((t) => Object.assign({}, t, { tid: t.id, anchor: threadsInline && t.line != null }));
-  const threadById = new Map(threads.map((t) => [t.tid, t]));
+  // Every thread is known by id (a re-review can answer one on a file this page leaves out); only
+  // those on files in this diff are drawn with the code.
+  const allThreads = readJSON('threads-src', []).map((t) => Object.assign({}, t, { tid: t.id, anchor: threadsInline && t.line != null }));
+  const threads = allThreads.filter((t) => byName.has(t.path));
+  const threadById = new Map(allThreads.map((t) => [t.tid, t]));
 
   const sideOf = (r) => (r.t === 'd' ? 'LEFT' : 'RIGHT');
   const lineOf = (r) => (r.t === 'd' ? r.n1 : r.n2);
@@ -440,6 +443,7 @@
   })).sort((a, b) => SEV_RANK(a) - SEV_RANK(b)).concat(suggestions.filter((s) => !s.rec).map((s) => ({ rid: 'r' + s.sid, title: headline(s.body), why: '', group: groupOf(s.path), sids: [s.sid] })));
   const accepted = (sid) => state.comments.some((c) => c.sid === sid);
   function recStatus(r) {
+    if (r.rr) return state.recs[r.rid] || (rrAnswered(r) ? 'yes' : 'open');
     if (!r.sids.length) return state.recs[r.rid] || 'open';
     const yes = r.sids.filter(accepted).length, no = r.sids.filter((sid) => !accepted(sid) && state.dismissed.includes(sid)).length;
     return yes === r.sids.length ? 'yes' : no === r.sids.length ? 'no' : yes || no ? 'mixed' : 'open';
@@ -1493,14 +1497,64 @@
       '<button type="button" data-rec="yes" class="yes' + (st === 'yes' ? ' on' : '') + '">' + (st === 'yes' ? 'Added' : 'Add') + ' <kbd>a</kbd></button></div></article>';
   }
 
+  function setRrReply(r, body) {
+    const c = rrReplyOf(r);
+    if (!body.trim()) state.comments = state.comments.filter((x) => x !== c);
+    else if (c) c.body = body;
+    else state.comments.push({ id: uid('c'), subject: 'reply', thread_id: r.t.tid, path: r.t.path, body, attachments: [], rr: r.rid });
+    save();
+  }
+  function rrHtml(r) {
+    const t = r.t, first = t.comments[0], later = t.comments.slice(1), st = recStatus(r), reply = rrReplyOf(r);
+    const post = (c) => {
+      const mine = state.reactions[c.id] || [];
+      const react = PR && c.author !== PR.viewer ? '<div class="rrreact">' + REACTIONS.map(([k, e]) => '<button type="button" class="' + (mine.includes(k) ? 'on' : '') +
+        '" data-react="' + esc(k) + '" data-cid="' + c.id + '" title="React ' + esc(k) + '">' + e + '</button>').join('') + '</div>' : '';
+      return '<div class="tcm"><div class="tmeta"><b>' + esc(c.author) + '</b> &middot; ' + esc(when(c.at)) +
+        (c.url ? ' &middot; <a href="' + esc(c.url) + '" target="_blank" rel="noopener">on GitHub</a>' : '') + '</div><div class="md">' + mdHtml(c.body || '') + '</div>' + react + '</div>';
+    };
+    const parts = [['how', 'How it was addressed'], ['still', 'What is still open']].filter(([k]) => r[k] && String(r[k]).trim());
+    const what = { open: 'Reply, react, or mark it', yes: reply ? 'Your reply goes on the thread' : 'Answered', no: 'Left as it is' }[st] || '';
+    return '<article class="rec rr ' + st + '" data-rid="' + esc(r.rid) + '"><div class="rectop"><div class="recmeta">' +
+      '<span class="rrtag ' + esc(r.status || 'open') + '">' + esc(RR_STATUS[r.status] || RR_STATUS.open) + '</span>' +
+      (t.resolved ? '<span class="stag">Resolved on GitHub</span>' : '') + (t.outdated ? '<span class="stag">Outdated</span>' : '') + '</div>' +
+      '<h3 class="rectitle">' + inlineMd(r.title) + '</h3></div>' +
+      '<div class="svfile">' + esc(t.path) + ' &middot; ' + esc(locLabel(t)) + '</div>' +
+      '<div class="rrorig"><div class="cxlbl">' + (PR && first.author === PR.viewer ? 'Your comment' : esc(first.author) + '\'s comment') + '</div><div class="md">' + mdHtml(first.body || '') + '</div></div>' +
+      // Before and after, when a picture shows what changed faster than the words.
+      ((r.visuals || []).length ? '<div class="recvis" data-recvis="' + esc(r.rid) + '"></div>' : '') +
+      (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd></div>').join('') + '</dl>' : '') +
+      (later.length ? '<div class="rrposts"><div class="cxlbl">On the thread since</div>' + later.map(post).join('') + '</div>' : '') +
+      '<div class="rrreply"><div class="cxlbl">Your response</div><textarea data-rrreply="' + esc(r.rid) + '" rows="3" placeholder="' +
+      esc(r.reply || 'Reply on the thread, or leave empty') + '">' + esc(reply ? reply.body : '') + '</textarea>' +
+      (r.reply && !reply ? '<button type="button" class="quiet" data-rruse="' + esc(r.rid) + '">Use the suggested reply</button>' : '') + '</div>' +
+      '<div class="recdecide">' + (first.url ? '<a class="btn recgo" href="' + esc(first.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : '') +
+      '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
+      '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Left' : 'Leave') + ' <kbd>i</kbd></button>' +
+      '<button type="button" data-rec="yes" class="yes' + (st === 'yes' ? ' on' : '') + '">' + (st === 'yes' ? 'Done' : 'Mark done') + ' <kbd>a</kbd></button></div></article>';
+  }
+
   // The flow: one group at a time, its gist first, then each of its recommendations. Recommendations
   // that belong to no group come first, as "Across the change". The sidebar outline keeps the whole
   // review in sight, and any item in it is one click away.
   const general = recs.filter((r) => r.group == null);
+  // Re-review: each comment from your last review, how the new work answers it, and what you say back.
+  // A reply rides on the thread; reactions go on the comments others added since.
+  const RR_STATUS = { addressed: 'Addressed', partly: 'Partly addressed', open: 'Not addressed', declined: 'Author disagreed' };
+  const REACTIONS = [['+1', '👍'], ['-1', '👎'], ['laugh', '😄'], ['hooray', '🎉'], ['confused', '😕'], ['heart', '❤️'], ['rocket', '🚀'], ['eyes', '👀']];
+  const rereview = (GUIDE.rereview || []).map((e) => Object.assign({}, e, { rid: 'rr:' + e.thread, rr: true, sids: [], t: threadById.get(e.thread) }))
+    .filter((e) => e.t).map((e) => Object.assign(e, { title: e.title || headline(e.t.comments[0].body) }));
+  const rrReplyOf = (r) => state.comments.find((c) => c.subject === 'reply' && c.thread_id === r.t.tid && c.rr === r.rid);
+  const rrAnswered = (r) => !!rrReplyOf(r) || r.t.comments.some((c) => (state.reactions[c.id] || []).length);
+  const findRec = (rid) => recs.find((x) => x.rid === rid) || rereview.find((x) => x.rid === rid);
+  const rrDone = rereview.filter((r) => r.status === 'addressed').length;
   const recGroups = (general.length ? [{ key: 'gen', title: 'Across the change', why: '', summary: '', points: [], files: [], recs: general, diags: [], gi: -1 }] : [])
     .concat(sections.map((g, gi) => ({ key: 'g' + gi, title: g.title || 'All files', why: g.why, summary: g.summary, points: g.points, files: g.files,
       recs: groupRecs(g), diags: g.title ? diagrams.filter((d) => d.group === g.title) : [], gi, sec: g })));
-  recGroups[0].diags = diagramsIn('recs').concat(recGroups[0].diags);
+  if (recGroups.length) recGroups[0].diags = diagramsIn('recs').concat(recGroups[0].diags);
+  // Above "Across the change": the earlier comments come first on a re-review.
+  if (rereview.length) recGroups.unshift({ key: 'rr', title: 'Re-review · ' + rrDone + ' of ' + rereview.length + ' addressed', why: '', summary: '', points: [],
+    files: [], recs: rereview, diags: [], gi: -2 });
   const hasGist = (G) => !!(G.why || G.summary || G.points.length || G.diags.length || G.files.length);
   const itemsOf = (G) => (hasGist(G) ? ['gist'] : []).concat(G.recs);
   const POS_KEY = KEY + ':recpos';
@@ -1579,7 +1633,7 @@
     clampPos();
     const G = recGroups[pos.g], items = itemsOf(G), it = items[pos.i];
     const titled = sections.filter((x) => x.title).length;
-    const eyebrow = G.key === 'gen' ? 'Before the groups' : G.sec.title ? 'Group ' + (G.gi + 1) + ' of ' + titled : 'The change';
+    const eyebrow = G.key === 'rr' ? 'Since your last review' : G.key === 'gen' ? 'Before the groups' : G.sec.title ? 'Group ' + (G.gi + 1) + ' of ' + titled : 'The change';
     const nx = items[pos.i + 1], ng = recGroups[pos.g + 1];
     const upNext = nx ? (nx === 'gist' ? 'Summary' : inlineMd(nx.title)) : ng ? 'Next group: ' + esc(ng.title) : 'Submit your review';
     // Back and Next sit in the header row with the pills, so they stay put however tall the card is.
@@ -1592,13 +1646,13 @@
       '<div class="fnav' + (onRec ? ' quiet' : '') + '"><span class="fnext">Up next: <b>' + upNext + '</b></span>' +
       '<button type="button" data-flow="-1"' + (pos.g === 0 && pos.i === 0 && STEPS[0].id === 'recs' ? ' disabled' : '') + '>Back <kbd>k</kbd></button>' +
       '<button type="button"' + (onRec ? '' : ' class="primary"') + ' data-flow="1">' + (onRec ? 'Skip' : 'Next') + ' <kbd>j</kbd></button></div></div></div>' +
-      '<div class="fstage">' + (it === 'gist' ? gistHtml(G) : it ? recHtml(it) : '') + '</div>';
+      '<div class="fstage">' + (it === 'gist' ? gistHtml(G) : it ? (it.rr ? rrHtml(it) : recHtml(it)) : '') + '</div>';
     const gv = rv.querySelector('[data-gvis]');
     if (gv) { if (G.diags.length) gv.replaceWith(figures(G.diags)); else gv.remove(); }
     mountRecVisuals(rv);
     mountRecEditor();
   }
-  const outlineOf = (G) => (G.key === 'gen' ? genNav : G.sec && G.sec.title ? G.sec.navEl : null);
+  const outlineOf = (G) => (G.key === 'rr' ? rrNav : G.key === 'gen' ? genNav : G.sec && G.sec.title ? G.sec.navEl : null);
   function refreshOutline() {
     recGroups.forEach((G, g) => {
       const og = outlineOf(G);
@@ -1613,6 +1667,14 @@
     const og = document.createElement('details');
     og.className = 'og gen recsonly'; og.open = true;
     og.innerHTML = '<summary class="ghead"><h2><a href="#recs">Across the change</a><span class="gct"></span></h2></summary><div class="orecs"></div>';
+    nav.prepend(og);
+    return og;
+  })() : null;
+  // The re-review sits above it, as it does in the flow.
+  const rrNav = rereview.length ? (() => {
+    const og = document.createElement('details');
+    og.className = 'og gen recsonly'; og.open = true;
+    og.innerHTML = '<summary class="ghead"><h2><a href="#recs">Re-review</a><span class="gct">' + rrDone + '/' + rereview.length + '</span></h2></summary><div class="orecs"></div>';
     nav.prepend(og);
     return og;
   })() : null;
@@ -1634,7 +1696,7 @@
   }
   function mountRecVisuals(within) {
     within.querySelectorAll('[data-recvis]').forEach((el) => {
-      const r = recs.find((x) => x.rid === el.dataset.recvis);
+      const r = findRec(el.dataset.recvis);
       if (r && !el.childElementCount) (r.visuals || []).forEach((d) => el.appendChild(DIAG.render(d, mdHtml)));
     });
   }
@@ -1642,7 +1704,7 @@
   function redrawRec(r) {
     const el = r && rv.querySelector('.rec[data-rid="' + r.rid + '"]');
     if (el) {
-      el.outerHTML = recHtml(r);
+      el.outerHTML = r.rr ? rrHtml(r) : recHtml(r);
       const now = rv.querySelector('.rec[data-rid="' + r.rid + '"]');
       mountRecVisuals(now);
       mountRecEditor();
@@ -1700,6 +1762,16 @@
   }
   rv.addEventListener('input', onCheckNote);
   rv.addEventListener('click', (e) => {
+    const rx = e.target.closest('[data-react]');
+    if (rx) {
+      const id = rx.dataset.cid, k = rx.dataset.react, list = state.reactions[id] || [];
+      state.reactions[id] = list.includes(k) ? list.filter((x) => x !== k) : list.concat(k);
+      if (!state.reactions[id].length) delete state.reactions[id];
+      save(); render(); redrawRec(findRec(rx.closest('.rec').dataset.rid));
+      return;
+    }
+    const use = e.target.closest('[data-rruse]');
+    if (use) { const r = findRec(use.dataset.rruse); setRrReply(r, r.reply); render(); redrawRec(r); return; }
     const chk = e.target.closest('[data-chk]');
     if (chk) { onCheck(chk, rv); return; }
     const go = e.target.closest('[data-go]');
@@ -1729,8 +1801,17 @@
     if (at) { moveTo(pos.g, +at.dataset.at); return; }
     const b = e.target.closest('[data-rec]');
     if (!b) return;
-    const r = recs.find((x) => x.rid === b.closest('.rec').dataset.rid);
+    const r = findRec(b.closest('.rec').dataset.rid);
     if (r) decideAndAdvance(r, b.dataset.rec);
+  });
+  // The response box writes the reply as you type; leaving it redraws the card's state.
+  rv.addEventListener('input', (e) => {
+    const box = e.target.closest('[data-rrreply]');
+    if (box) setRrReply(findRec(box.dataset.rrreply), box.value);
+  });
+  rv.addEventListener('change', (e) => {
+    const box = e.target.closest('[data-rrreply]');
+    if (box) { const r = findRec(box.dataset.rrreply); if (byName.has(r.t.path)) renderFile(byName.get(r.t.path)); render(); redrawRec(r); }
   });
 
   // --- the submit view ----------------------------------------------------
@@ -1938,7 +2019,7 @@
   function refreshSubmit() {
     $('svready').innerHTML = readiness();
     const n = state.comments.length, nr = state.comments.filter((c) => c.subject === 'reply').length;
-    $('svposts').innerHTML = n || fullBody() ? 'Posts ' + [fullBody() ? 'your summary' : '', n - nr ? plural(n - nr, 'line comment') : '', nr ? plural(nr, 'reply', 'replies') : '']
+    $('svposts').innerHTML = n || fullBody() ? 'Posts ' + [fullBody() ? 'your summary' : '', n - nr ? plural(n - nr, 'line comment') : '', nr ? plural(nr, 'reply', 'replies') : '', Object.values(state.reactions).flat().length ? plural(Object.values(state.reactions).flat().length, 'reaction') : '']
       .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : 'Nothing written yet.';
     $('svsev').innerHTML = severityTally();
     if (!PR) { $('svhelp').innerHTML = ''; return; }
@@ -1996,7 +2077,9 @@
       recommendations: recs.map((r) => ({ id: r.rid, title: r.title, kind: r.kind || null, severity: r.severity || null, status: recStatus(r), comments: r.sids.length,
         principle: r.principle && r.principle.name ? { name: r.principle.name, guide: r.principle.guide || null } : null,
         from_concern: !!state.autoYes[r.rid] || undefined })),
-      auto_reviewed: files.filter((f) => f.auto).map((f) => ({ path: f.name, summary: f.auto.summary || '' })) };
+      auto_reviewed: files.filter((f) => f.auto).map((f) => ({ path: f.name, summary: f.auto.summary || '' })),
+      rereview: rereview.map((r) => ({ thread: r.t.tid, title: r.title, path: r.t.path, status: r.status || 'open', decision: recStatus(r), replied: !!rrReplyOf(r) })),
+      reactions: Object.entries(state.reactions).flatMap(([id, list]) => list.map((content) => ({ comment_id: +id, content }))) };
     data.markdown = toMarkdown(data);
     return data;
   }
@@ -2014,6 +2097,12 @@
       if (c.replying_to) out.push('> **' + c.replying_to.author + ':** ' + c.replying_to.excerpt.replace(/\n/g, '\n> '), '');
       out.push(c.body.trim(), '');
     });
+    if (d.rereview.length) {
+      out.push('## Re-review', '');
+      d.rereview.forEach((r) => out.push('- [' + (RR_STATUS[r.status] || r.status) + ', ' + r.decision + '] ' + r.title + (r.replied ? ' (replied)' : '')));
+      if (d.reactions.length) out.push('', plural(d.reactions.length, 'reaction') + ': ' + d.reactions.map((x) => x.content).join(' '));
+      out.push('');
+    }
     if (d.recommendations.length) {
       out.push('## Recommendations', '');
       d.recommendations.forEach((r) => out.push('- [' + r.status + '] ' + r.title + (r.comments ? ' (' + plural(r.comments, 'comment') + ')' : '')));
@@ -2078,7 +2167,7 @@
       const r = await post('/api/submit', data);
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
-      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {};
+      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {};
       save();
       mountBody();
       files.forEach(renderFile);
