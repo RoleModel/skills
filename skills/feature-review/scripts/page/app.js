@@ -2019,8 +2019,17 @@
     const o = e.target.closest('[data-open]');
     if (o) { e.preventDefault(); const d = $(o.dataset.open); if (d) { d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
     const v = e.target.closest('[data-verdict]');
-    if (v && !v.disabled) submitAs(VERDICTS[+v.dataset.verdict], v);
+    if (v && !v.disabled) {
+      const verdict = VERDICTS[+v.dataset.verdict];
+      // Without the server a verdict copies the review, with that verdict, for submit-review.cjs.
+      if (!SERVER) copy(JSON.stringify(reviewData(verdict), null, 2), 'the review JSON (' + v.textContent.trim() + ')', 'Now copy the command below and run it in a terminal.');
+      else submitAs(verdict, v);
+      return;
+    }
+    if (e.target.closest('#svcmdcopy')) copy(submitCmd(), 'the command');
   });
+  // The terminal command that posts the copied JSON, so the blob never lands in the terminal.
+  const submitCmd = () => 'pbpaste | node ' + (META.scriptsDir || '<SKILL_DIR>/scripts') + '/submit-review.cjs -';
 
   const sortKey = (c) => {
     const f = byName.get(c.path), span = rowsOf(c);
@@ -2175,15 +2184,16 @@
     const empty = !n && !fullBody();
     sv.querySelectorAll('[data-verdict]').forEach((b) => {
       const v = VERDICTS[+b.dataset.verdict];
-      const why = !SERVER ? 'Needs the local server (--serve)' : stale ? 'Some comments sit on code that changed; check them first'
+      const why = stale ? 'Some comments sit on code that changed; check them first'
         : ownPr && v.ev !== 'COMMENT' ? 'GitHub doesn\'t let you approve or request changes on your own pull request'
         : empty && v.ev !== 'APPROVE' ? 'Write a summary or add a comment first' : '';
       b.disabled = !!why;
-      b.title = why || v.tip;
+      b.title = why || (SERVER ? v.tip : 'Copy the review as JSON with this verdict, to submit from the terminal');
       if (!b.dataset.confirm) b.classList.toggle('risky', v.ev === 'APPROVE' && !!(PR.ci && ciCount('fail')));
     });
     $('svhelp').innerHTML = !SERVER
-      ? 'Submitting needs the local server: rebuild with <code>--serve</code>, or Copy JSON and have the agent run <code>pbpaste | node ' + esc(META.scriptsDir || '<SKILL_DIR>/scripts') + '/submit-review.cjs -</code>.'
+      ? 'No local server, so each button copies the review as JSON with that verdict. Then run this in a terminal:' +
+        '<div class="svcmd"><code>' + esc(submitCmd()) + '</code><button type="button" id="svcmdcopy">Copy command</button></div>'
       : ownPr ? 'This is your own pull request, so only Comment is open.'
       : 'Each button posts everything above as one review. Comments on lines GitHub can\'t anchor to go into the summary instead.';
     if (stale) status(plural(stale, 'comment') + ' sit on files that changed since you wrote them. Check each one, then Edit and save it (or delete it) to submit.', 'err');
@@ -2275,13 +2285,13 @@
     el.textContent = msg; el.className = 'show' + (err ? ' err' : '');
     flashTimer = setTimeout(() => { el.className = ''; }, 3500);
   }
-  async function copy(text, what) {
+  async function copy(text, what, next) {
     try { await navigator.clipboard.writeText(text); }
     catch (e) {
       const t = document.createElement('textarea');
       t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
     }
-    status('Copied ' + what + ' to the clipboard.', 'ok');
+    status('Copied ' + what + ' to the clipboard.' + (next ? ' ' + next : ''), 'ok');
   }
   async function post(path, review) {
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Review-Token': SERVER.token },

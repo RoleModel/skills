@@ -121,7 +121,11 @@ In the page:
     written. On the reviewer's own PR only Comment is open (the build records
     the viewer as `pr.viewer`). With CI failing, both approvals take a
     second click on the same button, which says why. Without a PR the button
-    is **Copy review as Markdown**;
+    is **Copy review as Markdown**. With a PR but no server, each verdict
+    copies the review as JSON with that verdict instead, and a box under the
+    buttons shows `pbpaste | node <scripts>/submit-review.cjs -` with **Copy
+    command**: copy the review, then the command, and run it, so the JSON
+    never lands in the terminal;
   - the comments (with their code; replies quote what they answer,
     pending suggestions can be accepted or dismissed, and **Edit** opens the
     editor in place), recommendations, feature checks and auto-reviewed files,

@@ -1149,3 +1149,8 @@ body.recs main{padding-top:10px}
 /* GitHub's :shipit: squirrel, inlined by lib/page.cjs. */
 .shipico{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.3em;margin-left:6px;background:var(--shipit) center/contain no-repeat}
 .shipico.big{width:64px;height:64px;margin:0}
+
+/* The submit command for a page opened without the server. */
+.svcmd{display:flex;gap:8px;align-items:center;margin-top:8px;padding:6px 6px 6px 12px;border:1px solid var(--rule-2);border-radius:6px;background:var(--wash)}
+.svcmd code{flex:1;min-width:0;font:12.5px var(--mono);overflow-x:auto;white-space:nowrap}
+.svcmd button{flex:none;padding:4px 10px;font-size:13px}
