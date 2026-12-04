@@ -222,6 +222,7 @@ body.nohl td.c span{color:inherit;font-style:normal}
 .etabs button{padding:4px 9px;font-size:12.5px;border-color:transparent;color:var(--ink-3)}
 .etabs button:hover{color:var(--ink);border-color:transparent}
 .etabs button.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink);border-radius:0}
+.etabs .eloc{margin:0 0 0 8px;font-size:12.5px;line-height:1}
 .etools{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap}
 .etools button{border-color:transparent;color:var(--ink-2);padding:4px 7px}
 .etools button:hover{border-color:var(--rule-2)}
