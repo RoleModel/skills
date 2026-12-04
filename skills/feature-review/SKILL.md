@@ -110,6 +110,11 @@ directory**, where the slug is a ticket ID from the commit or PR title (e.g.
      short screen recordings of any UI change, captured with Playwright or the
      Chrome extension (recipes in `references/recommendations.md`). Skip
      captures when the app can't run, and say so in the report.
+   - then **the app**: whenever the change has behaviour a person can try,
+     run the PR's app and give every check an `open` path, so the reviewer
+     checks it in the browser rather than taking the code's word for it (see
+     **Trying it in the app**). This is the default, not an extra: skip it only
+     when the app can't run here, and say why in the report.
 4. **Build** with `--groups` (and `--pr`). Skip the overview and guide only for
    a diff small enough to read top-to-bottom, or if the user declines them. With `--pr` the
    build looks up the user's last submitted review on the PR (see
@@ -119,8 +124,8 @@ directory**, where the slug is a ticket ID from the commit or PR title (e.g.
      `open: skipped (FEATURE_REVIEW_NO_OPEN)`), never run `open`: something
      else, such as a menu bar app, opens the page. Still build, still `--serve`
      in the background, and report the URL or path.
-   - With a PR: run the build with `--serve` **in the background** (Bash
-     `run_in_background`), then `open` the URL it prints. The server exits after
+   - With a PR: run the build with `--serve` (and `--app-url <url>` when the
+     app is running) **in the background** (Bash `run_in_background`), then `open` the URL it prints. The server exits after
      a successful submit, which notifies you; report the review URL and any notes
      it printed. The page itself moves on to a "Review submitted" screen.
    - Without a PR: `open <path>`; the submit page offers Copy as Markdown,
@@ -132,7 +137,8 @@ directory**, where the slug is a ticket ID from the commit or PR title (e.g.
    the `review-guides:` line (or that there is no `REVIEW.md`), the `ci:`
    line (say plainly if anything is failing), the
    recommendations (titles, and how many comments each bundles), the
-   `media:` and `description:` lines, what you captured for the feature
+   `media:` and `description:` lines, the app URL and which checks open in
+   the browser (or, plainly, that the app didn't run and why), what you captured for the feature
    overview (or why nothing), the `threads:` and `re-review:` lines, the commit's file/line totals, and the
    list of auto-reviewed files with their one-line summaries so the user knows
    what they are trusting you on.
@@ -278,8 +284,10 @@ A re-review stays on the delta:
 
 ## Trying it in the app
 
-For a Rails app with Postgres 18, the Checks step can open the app beside the
-checks. Run `review-app.cjs` in the background: it checks the PR head out in a
+Prefer checking in the browser. Reading the code says what should happen;
+opening the page shows what does, so a review whose checks have no **Open in
+browser** links is unfinished unless the app can't run. For a Rails app with
+Postgres 18, the Checks step opens the app beside the checks. Run `review-app.cjs` in the background: it checks the PR head out in a
 worktree under `tmp/review/`, clones the development database copy-on-write
 (`STRATEGY = FILE_COPY` with `file_copy_method = clone`), migrates it, runs
 your seed file, starts `bin/dev`, and prints `app: <url>` (a proxy that lets
@@ -303,7 +311,10 @@ user to stop their dev server. Submitting the review stops the runner, which
 stops the app, drops the clone and removes the worktree; so does Ctrl-C on the
 runner. With `--keep-alive` the page stays up and so does the app: stop the
 runner yourself when the user is done. Skip all
-this when the app can't run, and say so.
+this only when the app can't run (no Postgres 18, a setup that fails, a change
+with nothing to try), and say so in the report. A subagent running this skill
+follows the same default: "leave the page ready" still means served, with the
+app.
 
 ## The page and submitting
 
