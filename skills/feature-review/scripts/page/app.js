@@ -1972,9 +1972,9 @@
   const VERDICTS = [
     { ev: 'REQUEST_CHANGES', label: 'Request changes', cls: 'danger', tip: 'Feedback that must be addressed before merging' },
     { ev: 'COMMENT', label: 'Comment', cls: '', tip: 'Feedback without approving' },
-    // Both approve. With suggestions leaves the comments as optional follow-ups; plain Approve adds the squirrel.
+    // Both approve. With suggestions leaves the comments as optional follow-ups; Ship it adds the squirrel.
     { ev: 'APPROVE', label: 'Approve with suggestions', cls: 'primary', tip: 'Approve; your comments are suggestions the author can take or leave' },
-    { ev: 'APPROVE', shipit: true, label: 'Approve', cls: 'primary shipit',
+    { ev: 'APPROVE', shipit: true, label: '<span class="shipico" aria-hidden="true"></span>Ship it', cls: 'primary shipit',
       tip: 'Approve with nothing left to do, with ' + SHIPIT + ' added to the summary' },
   ];
   sv.innerHTML =
@@ -2299,7 +2299,7 @@
     if (v.ev === 'APPROVE' && PR.ci && ciCount('fail') && btn.dataset.confirm !== '1') {
       btn.dataset.confirm = '1';
       btn.dataset.label = btn.innerHTML;
-      btn.innerHTML = 'CI is failing. ' + 'Approve' + ' anyway?';
+      btn.innerHTML = 'CI is failing. ' + (v.shipit ? 'Ship it' : 'Approve') + ' anyway?';
       setTimeout(() => { if (btn.dataset.confirm === '1') { btn.innerHTML = btn.dataset.label; delete btn.dataset.confirm; } }, 5000);
       return;
     }
@@ -2400,7 +2400,7 @@
     if (!s) return false;
     const VERDICT = { COMMENT: 'Commented', APPROVE: 'Approved', REQUEST_CHANGES: 'Requested changes' };
     const what = [s.comments ? plural(s.comments, 'comment') : '', s.replies ? plural(s.replies, 'reply', 'replies') : ''].filter(Boolean).join(' and ');
-    $('doneview').innerHTML = '<div class="donebox"><div class="donecheck">' + (s.shipit ? '<span class="squirrel">&#x1F43F;&#xFE0F;</span>' : '&#10003;') +
+    $('doneview').innerHTML = '<div class="donebox"><div class="donecheck">' + (s.shipit ? '<span class="shipico big" role="img" aria-label="Ship it squirrel"></span>' : '&#10003;') +
       '</div><h2>' + (s.shipit ? 'Shipped it' : 'Review submitted') + '</h2>' +
       '<p>' + esc(VERDICT[s.event] || 'Reviewed') + (PR ? ' on <a href="' + esc(PR.url) + '" target="_blank" rel="noopener">' +
         esc(PR.owner + '/' + PR.repo + '#' + PR.number) + '</a>' : '') + (what ? ' with ' + what : '') + ', ' + esc(new Date(s.at).toLocaleString()) + '.</p>' +
