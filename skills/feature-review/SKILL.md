@@ -182,17 +182,25 @@ and the recommendations.
   end-to-end summary, then the flow step by step: each step is what the user
   sees or does (with screenshots or recordings) and links the groups that do
   it; its checks show with it on the Checks step. Make it as visual as you can.
+  With two or more steps it needs a **map**: one `"section": "connection"`
+  diagram whose parts name their `step`; a small copy floats beside the steps,
+  lit at the one being read, and opens as a step-by-step walkthrough
+  (`references/overview.md`, "The map").
+  Ring the parts of screenshots that matter with `marks`.
 - **The shape**: the shape of this change (layers, objects, new dependencies,
   departures from the architecture instructions) and how it moves the shape
-  of the codebase as a whole, always with a `structure` diagram that marks
-  what was added, changed and removed. Under it the page adds two computed
+  of the codebase as a whole, always with a picture of it that marks what was
+  added, changed and removed (often a `structure`; a `model` for a schema
+  change, a `sequence` when the change is about who calls whom). Under it the page adds two computed
   blocks, from git: lines changed per area, and every touched file's length
   before and after.
 
 Diagrams go in either part, on a group's gist, and on recommendations. Draw
-the picture that's missing, in whatever form fits: `structure` and `sequence`
-are shortcuts, and hand-written `html`/`svg` (with a small sketching kit for
-mock screens, notes, timelines and bars) covers everything else. Full format, guidance and examples:
+the picture that's missing, in whatever form fits: `structure`, `sequence`,
+`model` (records and their fields, for a migration) and `journey` (sketched
+screens in order, for a UI change) are shortcuts, and hand-written
+`html`/`svg` (with a sketching kit for mock screens, forms, notes, timelines
+and bars) covers everything else. Full format, guidance and examples:
 `references/overview.md`. Without an overview the page opens on the code, and
 the Overview step shows only the computed shape.
 
