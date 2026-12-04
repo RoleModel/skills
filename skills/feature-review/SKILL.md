@@ -111,7 +111,7 @@ directory**, where the slug is a ticket ID from the commit or PR title (e.g.
      Chrome extension (recipes in `references/recommendations.md`). Skip
      captures when the app can't run, and say so in the report.
    - then **the app**: whenever the change has behaviour a person can try,
-     run the PR's app and give every check an `open` path, so the reviewer
+     run the PR's app and give relevant checks an `open` path, so the reviewer
      checks it in the browser rather than taking the code's word for it (see
      **Trying it in the app**). This is the default, not an extra: skip it only
      when the app can't run here, and say why in the report.
@@ -128,7 +128,8 @@ directory**, where the slug is a ticket ID from the commit or PR title (e.g.
      app is running) **in the background** (Bash `run_in_background`), then `open` the URL it prints. The server exits after
      a successful submit, which notifies you; report the review URL and any notes
      it printed. The page itself moves on to a "Review submitted" screen.
-   - Without a PR: `open <path>`; the submit page offers Copy as Markdown,
+   - Without a PR: `open <path>`, or, when the app is running, serve it with
+     `--serve --app-url <url>` the same way so the checks get their links; the submit page offers Copy as Markdown,
      which the user pastes back to hand you their comments. Serve it the same
      way if they want to expand context around hunks (which reads files
      through the server).
@@ -285,8 +286,10 @@ A re-review stays on the delta:
 ## Trying it in the app
 
 Prefer checking in the browser. Reading the code says what should happen;
-opening the page shows what does, so a review whose checks have no **Open in
-browser** links is unfinished unless the app can't run. For a Rails app with
+opening the page shows what does, so a review whose UI checks have no **Open in
+browser** links is unfinished unless the app can't run. Checks about
+something the browser can't show (a migration, a job, an API response, a
+model rule) don't need one. For a Rails app with
 Postgres 18, the Checks step opens the app beside the checks. Run `review-app.cjs` in the background: it checks the PR head out in a
 worktree under `tmp/review/`, clones the development database copy-on-write
 (`STRATEGY = FILE_COPY` with `file_copy_method = clone`), migrates it, runs
@@ -303,7 +306,7 @@ how the app signs people in, write the script (for Devise with the cookie
 store: `jar.encrypted[session key] = { 'warden.user.user.key' =>
 User.serialize_into_session(user) }`), note it under an `## App` heading in
 `REVIEW.md`, and ask the user before committing either, so the next review
-reuses it. Give each check an `open`
+reuses it. Give each check the browser can show an `open`
 path (`"/plans"`), then build with `--serve
 --app-url <url>`. Each check with a path gets **Open in browser**. The clone
 fails if anything else is connected to the dev database: say so and ask the
