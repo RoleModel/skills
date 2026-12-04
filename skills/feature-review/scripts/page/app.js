@@ -1972,9 +1972,9 @@
   const VERDICTS = [
     { ev: 'REQUEST_CHANGES', label: 'Request changes', cls: 'danger', tip: 'Feedback that must be addressed before merging' },
     { ev: 'COMMENT', label: 'Comment', cls: '', tip: 'Feedback without approving' },
-    // Both approve. With suggestions leaves the comments as optional follow-ups; as is adds the squirrel.
+    // Both approve. With suggestions leaves the comments as optional follow-ups; plain Approve adds the squirrel.
     { ev: 'APPROVE', label: 'Approve with suggestions', cls: 'primary', tip: 'Approve; your comments are suggestions the author can take or leave' },
-    { ev: 'APPROVE', shipit: true, label: 'Approve as is', cls: 'primary shipit',
+    { ev: 'APPROVE', shipit: true, label: 'Approve', cls: 'primary shipit',
       tip: 'Approve with nothing left to do, with ' + SHIPIT + ' added to the summary' },
   ];
   sv.innerHTML =
@@ -2299,7 +2299,7 @@
     if (v.ev === 'APPROVE' && PR.ci && ciCount('fail') && btn.dataset.confirm !== '1') {
       btn.dataset.confirm = '1';
       btn.dataset.label = btn.innerHTML;
-      btn.innerHTML = 'CI is failing. ' + (v.shipit ? 'Approve as is' : 'Approve') + ' anyway?';
+      btn.innerHTML = 'CI is failing. ' + 'Approve' + ' anyway?';
       setTimeout(() => { if (btn.dataset.confirm === '1') { btn.innerHTML = btn.dataset.label; delete btn.dataset.confirm; } }, 5000);
       return;
     }

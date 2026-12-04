@@ -116,7 +116,7 @@ In the page:
     along. A line under it says what will be posted;
   - one button per verdict, each of which submits: **Request changes**,
     **Comment**, **Approve with suggestions** (the comments are optional
-    follow-ups) and **Approve as is** (an approval with `:shipit:` added to the
+    follow-ups) and **Approve** (an approval with `:shipit:` added to the
     end of the summary). Comment and Request changes need something
     written. On the reviewer's own PR only Comment is open (the build records
     the viewer as `pr.viewer`). With CI failing, both approvals take a
@@ -131,7 +131,7 @@ In the page:
 
   Submitting (served pages with a PR) posts everything as one review, clears
   the drafts so they can't double-post, and moves to a "Review submitted"
-  page (`#done`, "Shipped it" with the squirrel for Approve as is) with the verdict,
+  page (`#done`, "Shipped it" with the squirrel for Approve) with the verdict,
   counts, any notes and a link to the review.
 - Every comment editor's **Preview** shows only what will be posted: the
   formatting toolbar, hint and attachment chips hide until **Write**.
