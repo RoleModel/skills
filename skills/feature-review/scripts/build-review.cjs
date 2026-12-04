@@ -35,6 +35,8 @@ const { execFileSync } = require('child_process');
 const { parseDiff, commentableLines, anchorProblem } = require('./lib/diff-parse.cjs');
 const prMedia = require('./lib/pr-media.cjs');
 const events = require('./lib/events.cjs');
+// Diagrams are drawn by the diagram-kit skill; stop before any work if it is missing.
+try { require('./lib/diagram-kit.cjs').kitDir(); } catch (e) { console.error(e.message); process.exit(1); }
 
 const argv = process.argv.slice(2);
 const VALUED = ['-o', '--title', '--groups', '--pr', '--commit', '--port', '--event', '--since', '--app-url'];
@@ -461,7 +463,7 @@ if (numstat) {
 // --- guide check: it must describe files and lines that actually changed ----
 if (groupsPath) {
   // diagrams.js is browser source, so evaluate its text rather than require() it (see "Constraints").
-  const DIAG = new Function('module', asset('diagrams.js') + '\nreturn DIAG;')({});
+  const DIAG = new Function('module', require('./lib/diagram-kit.cjs').read('diagrams.js') + '\nreturn DIAG;')({});
   const seen = new Set();
   let bad = 0, auto = 0, autoLines = 0;
   for (const g of guide.groups) {

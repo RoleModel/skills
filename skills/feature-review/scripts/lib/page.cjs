@@ -7,6 +7,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const kit = require('./diagram-kit.cjs');
 
 const PAGE = path.join(__dirname, '..', 'page');
 const asset = (f) => fs.readFileSync(path.join(PAGE, f), 'utf8');
@@ -21,8 +22,8 @@ const SERVER_PLACEHOLDER = '<script id="server-src" type="application/json">null
 
 function render({ titleHtml, islands }) {
   const js = [fs.readFileSync(path.join(__dirname, 'diff-parse.cjs'), 'utf8'), asset('highlight.js'), asset('markdown.js'),
-    asset('diagrams.js'), asset('app.js')].join('\n;\n').replace(/<\/script/gi, '<\\/script');
-  const parts = { title: titleHtml, style: fontFaces() + '\n' + images() + '\n' + asset('style.css'), islands: islands + '\n' + SERVER_PLACEHOLDER, script: js };
+    kit.read('diagrams.js'), asset('app.js')].join('\n;\n').replace(/<\/script/gi, '<\\/script');
+  const parts = { title: titleHtml, style: fontFaces() + '\n' + images() + '\n' + kit.read('diagrams.css') + '\n' + asset('style.css'), islands: islands + '\n' + SERVER_PLACEHOLDER, script: js };
   // A function replacement, so "$" in the scripts or data is never read as a pattern.
   return asset('shell.html').replace(/\{\{(title|style|islands|script)\}\}/g, (m, k) => parts[k]);
 }

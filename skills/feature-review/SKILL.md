@@ -8,7 +8,7 @@ description: >-
   "review PR #123", "review this commit", "review the feature in PR #123",
   "re-review PR #123", "they addressed my comments on #123".
 allowed-tools: Bash Read Write Edit Glob Grep AskUserQuestion
-compatibility: Designed for Claude Code (or similar products). Posting to GitHub needs the gh CLI.
+compatibility: Designed for Claude Code (or similar products). Requires the diagram-kit skill installed beside it (it draws every diagram). Posting to GitHub needs the gh CLI.
 metadata:
   author: rolemodel
   version: '3.14'
@@ -362,7 +362,7 @@ submit page is their approval step.
 - `scripts/submit-review.cjs`: posts a review JSON through `gh`; `saveReview` writes the Markdown and JSON.
 - `scripts/lib/events.cjs`: the optional event log and `FEATURE_REVIEW_NO_OPEN` check.
 - `scripts/lib/diff-parse.cjs`: the one diff parser, used by all three and inlined into the page.
-- `scripts/page/`: `style.css`, `highlight.js`, `markdown.js`, `diagrams.js`, `app.js`, inlined into every page.
+- `scripts/page/`: `style.css`, `highlight.js`, `markdown.js`, `app.js`, inlined into every page, with `diagrams.js` and `diagrams.css` from the `diagram-kit` skill (found by `scripts/lib/diagram-kit.cjs`; the build stops if it is missing).
 - `scripts/page/img/shipit.png`: GitHub's `:shipit:` squirrel (75 px, from github.githubassets.com), inlined as a CSS variable for the Ship it button and the done screen.
 - `scripts/page/fonts/`: Source Serif 4, Source Sans 3 and JetBrains Mono (latin subsets, SIL OFL 1.1), inlined into every page as base64. Each file carries its copyright notice and the licence text in its own metadata, so pages that embed them stay licensed.
 - `references/overview.md`: the overview format (feature, checks, shape, diagrams) and how to write it.

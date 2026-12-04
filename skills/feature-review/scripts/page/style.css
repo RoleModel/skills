@@ -153,7 +153,6 @@ nav.side .ghead .gct{font-size:12px}
 .body{overflow-x:auto;background:var(--paper);border-radius:0 0 4px 4px}
 .autonote{padding:8px 14px;font:italic 15px/1.5 var(--serif);color:var(--ink-2);border-bottom:1px solid var(--rule)}
 .autonote b{font:600 13px var(--sans);font-style:normal;color:var(--ink)}
-.dnote{color:var(--ink-2);font:italic 15px var(--serif);padding:10px 14px}
 
 /* --- the diff: one table per file ------------------------------------------- */
 table{border-collapse:collapse;width:100%;font:12.5px/1.7 var(--mono);font-variant-ligatures:none}
@@ -454,7 +453,6 @@ details.cxtech>summary:hover{color:var(--ink)}
 
 .rfile{display:inline-flex;gap:6px;align-items:baseline;font:12.5px var(--mono);color:var(--link);text-decoration:none;max-width:100%;overflow-wrap:anywhere}
 a:hover>.rfile,.rfile:hover{text-decoration:underline;text-underline-offset:.18em}
-.rfile .add,.rfile .del{font-size:11.5px;font-variant-numeric:tabular-nums}
 .rfile.added::after{content:"new";font:12px var(--sans);color:var(--pos)}
 .rfile.deleted{color:var(--neg)}
 .rfile.auto{color:var(--ink-3)}
@@ -462,101 +460,12 @@ a:hover>.rfile,.rfile:hover{text-decoration:underline;text-underline-offset:.18e
 
 /* --- figures: diagrams, screenshots, recordings ----------------------------- */
 .ovdiags{display:flex;flex-direction:column;gap:32px;margin:28px 0}
-.diagram{margin:0;position:relative;padding:20px 0 4px;border-top:1px solid var(--rule)}
-.dexpand{position:absolute;top:16px;right:0;z-index:1;border:0;padding:2px 4px;font-size:15px;line-height:1;color:var(--ink-3);background:none}
-.dexpand:hover{color:var(--ink)}
-.dtitle{font:600 14px var(--sans);color:var(--ink);margin-bottom:14px;padding-right:32px}
-.dbody{overflow-x:auto}
-.dcap{font:italic 15px/1.5 var(--serif);color:var(--ink-2);margin-top:12px;max-width:var(--measure)}
-.dcompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:28px}
-.dside{position:relative;min-width:0}
-.dside>.dsidet{padding-right:30px}
-.dsidet{font:600 13.5px var(--sans);color:var(--ink-3);margin-bottom:8px}
-.dside.after .dsidet{color:var(--ink)}
 
-.dsvg{display:block;height:auto;margin:0 auto;font-family:var(--sans)}
-.dsvg text{fill:var(--ink);font-size:13px;font-weight:500}
-.dsvg .dsub{fill:var(--ink-3);font:400 11px var(--mono)}
-.dsvg .dtag{font-size:9px;letter-spacing:.04em;fill:var(--ink-3);paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
-.dsvg.banded .dtag{stroke:var(--wash)}
-.dsvg .dlayer{fill:var(--ink-3);font-size:11.5px;font-style:italic;font-family:var(--serif)}
-.dsvg .dband{fill:var(--wash);stroke:none}
-.dsvg .dn rect{fill:var(--paper);stroke:var(--rule-2);stroke-width:1;transition:stroke-width .2s}
-.dsvg .ddot{fill:var(--ink-3)}.dsvg .dn.new .ddot{fill:var(--pos)}.dsvg .dn.changed .ddot{fill:var(--warn)}.dsvg .dn.removed .ddot{fill:var(--neg)}
-.dsvg .dlayer{font:500 12px var(--sans);font-style:normal;fill:var(--ink-3)}
-.dsvg .dn.new rect{fill:var(--pos-wash);stroke:var(--pos);stroke-width:1.2}
-.dsvg .dn.new .dtag{fill:var(--pos)}
-.dsvg .dn.changed rect{stroke:var(--warn);stroke-width:1.2}
-.dsvg .dn.changed .dtag{fill:var(--warn)}
-.dsvg .dn.removed rect{fill:var(--neg-wash);stroke:var(--neg);stroke-dasharray:4 3}
-.dsvg .dn.removed text{fill:var(--neg)}
-.dsvg .dn.removed .dtag{fill:var(--neg);text-decoration:none}
-.dsvg .de{fill:none;stroke:color-mix(in srgb,var(--ink-3) 80%,transparent);stroke-width:1.25;stroke-linejoin:round;stroke-linecap:round;transition:opacity .2s,stroke-width .2s}
-.dsvg .dhit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke}
-.dsvg rect.dhit{fill:transparent;stroke:none;pointer-events:all}
-.dsvg .dpin circle{fill:var(--link);stroke:var(--paper);stroke-width:2}.dsvg .dpin text{fill:var(--paper);font:700 10.5px var(--sans)}
-.dsvg .dn polygon{fill:var(--paper);stroke:var(--rule-2);stroke-width:1}
-.dsvg .dn.new polygon{fill:var(--pos-wash);stroke:var(--pos);stroke-width:1.2}.dsvg .dn.changed polygon{stroke:var(--warn);stroke-width:1.2}
-.dsvg .dn.removed polygon{fill:var(--neg-wash);stroke:var(--neg);stroke-dasharray:4 3}
-.dsvg .dn.start rect,.dsvg .dn.end rect{fill:var(--wash-2)}.dsvg .dn.end rect{stroke-width:2}
-.dsvg .dn:hover rect,.dsvg .dn:hover polygon{stroke-width:2}
-/* Tracing: hover a box or a line and everything not touching it steps back. */
-.dsvg.tracing .dn:not(.lit),.dsvg.tracing .de:not(.lit),.dsvg.tracing g[data-from]:not(.lit),.dsvg.tracing .dmsgg:not(.lit){opacity:.18}
-.dsvg.tracing .de.lit,.dsvg.tracing .dmsgg.lit .de{stroke-width:2;stroke:var(--ink)}
-.dsvg.tracing .de.lit.new,.dsvg.tracing .dmsgg.lit .de.new{stroke:var(--pos)}.dsvg.tracing .de.lit.changed,.dsvg.tracing .dmsgg.lit .de.changed{stroke:var(--warn)}
-.dbody{position:relative}
-.dhover{position:absolute;left:0;bottom:0;max-width:100%;box-sizing:border-box;padding:6px 10px;font:13.5px/1.35 var(--sans);color:var(--ink-2);
-  background:color-mix(in srgb,var(--paper) 92%,transparent);border:1px solid var(--rule);border-radius:4px;opacity:0;transform:translateY(4px);
-  transition:opacity .15s,transform .15s;pointer-events:none}
-.dhover.on{opacity:1;transform:none}.dhover b{color:var(--ink);font-weight:600}
-.dsvg .dn,.dsvg .dmsgg{transition:opacity .2s}
-.dsvg .dn,.dsvg g[data-from]{transition:opacity .2s}
 /* Reveal by step: the map builds up with the steps; what came before stays as faint context. */
-.diagram [data-reveal]{transition:opacity .45s ease,stroke-width .2s}
-.diagram.staged [data-reveal=is-future]{opacity:0;pointer-events:none}
-.diagram.staged [data-reveal=is-past],.diagram.staged .dsvg [data-el]:not([data-step]):not(.dhit),.diagram.staged .dmark:not([data-step]){opacity:.3}
-.diagram.staged .dsvg .dn[data-reveal=is-focus] rect,.diagram.staged .dsvg .dn[data-reveal=is-focus] polygon{stroke-width:2;stroke:var(--ink-2)}
-.diagram.staged .dsvg .dn.new[data-reveal=is-focus] :is(rect,polygon){stroke:var(--pos)}.diagram.staged .dsvg .dn.changed[data-reveal=is-focus] :is(rect,polygon){stroke:var(--warn)}
-.diagram.staged .dsvg .de[data-reveal=is-focus]{stroke-width:1.8;stroke:var(--ink)}
-.diagram.staged .dsvg .de.new[data-reveal=is-focus]{stroke:var(--pos)}.diagram.staged .dsvg .de.changed[data-reveal=is-focus]{stroke:var(--warn)}
-.dsvg .de.new{stroke:var(--pos)}.dsvg .de.changed{stroke:var(--warn)}.dsvg .de.removed{stroke:var(--neg);stroke-dasharray:4 3}
-.dsvg .de.reply{stroke-dasharray:3 3}
-.dsvg .dm{fill:var(--ink-3)}.dsvg .dm.new{fill:var(--pos)}.dsvg .dm.changed{fill:var(--warn)}.dsvg .dm.removed{fill:var(--neg)}
-.dsvg .dlbl rect{fill:var(--paper);stroke:none;opacity:.94}
-.dsvg.banded .dlbl rect{fill:var(--paper)}
-.dsvg .dlbl text,.dsvg .dmsg{font-size:11px;fill:var(--ink-2)}
-.dsvg .dlbl.new text{fill:var(--pos)}.dsvg .dlbl.changed text{fill:var(--warn)}.dsvg .dlbl.removed text{fill:var(--neg)}
-.dsvg .dlife{stroke:var(--rule-2);stroke-dasharray:2 4}
-.dsvg .ddiv{stroke:var(--rule)}
-.dsvg .dlbl.div text{fill:var(--ink);font-weight:600}
-.dlegend{display:flex;justify-content:center;flex-wrap:wrap;gap:18px;font-size:13px;color:var(--ink-3);margin-top:10px}
-.dk i{display:inline-block;width:10px;height:10px;border-radius:1px;border:1px solid var(--rule-2);margin-right:6px;vertical-align:-1px}
-.dk.new i{border-color:var(--pos);background:var(--pos-wash)}.dk.changed i{border-color:var(--warn)}.dk.removed i{border-color:var(--neg);border-style:dashed}
 .gdiag{margin-top:10px}
 .gdiag .diagram{margin-top:8px}
-.dmedia{margin:0}
-.dmedia img,.dmedia video{display:block;max-width:100%;max-height:460px;margin:0 auto;border:1px solid var(--rule);border-radius:2px;background:var(--wash)}
-.dmedia img{cursor:zoom-in}
-.dmedia{display:flex;flex-direction:column;align-items:center}
-.dmedia>.dlegend{align-self:center}
 /* Table: a matrix with changed cells marked. */
 .ovblock .dtable,.dtable{border-collapse:collapse;font:14px/1.4 var(--sans);margin:0 auto;width:auto;min-width:min(100%,420px)}
-.dtable th,.dtable td{padding:7px 14px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:baseline}
-.dtable thead th{font-weight:600;font-size:13px;color:var(--ink-3);border-bottom-color:var(--rule-2)}
-.dtable tbody th{font-weight:500}
-.dtable td.new,.dtable tr.new>*{background:var(--pos-wash)}.dtable td.removed,.dtable tr.removed>*{background:var(--neg-wash)}
-.dtable tr.removed>*{color:var(--ink-3);text-decoration:line-through}
-.dtable td.changed{box-shadow:inset 3px 0 var(--warn)}.dtable tr.changed>th{box-shadow:inset 3px 0 var(--warn)}
-.dtable s{color:var(--ink-3)}
-/* Timeline: events in order along a line. */
-.dtime{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(110px,1fr);overflow-x:auto}
-.dtime>li{position:relative;padding:22px 14px 0 0;display:flex;flex-direction:column;gap:2px;font:14px/1.35 var(--sans)}
-.dtime>li::before{content:"";position:absolute;top:5px;left:0;width:9px;height:9px;border-radius:50%;background:var(--paper);border:2px solid var(--ink-3)}
-.dtime>li::after{content:"";position:absolute;top:10px;left:15px;right:4px;height:1px;background:var(--rule-2)}.dtime>li:last-child::after{display:none}
-.dtime>li.new::before{border-color:var(--pos);background:var(--pos)}.dtime>li.changed::before{border-color:var(--warn)}
-.dtime>li.removed::before{border-color:var(--neg);border-style:dashed}.dtime>li.removed .dtl{text-decoration:line-through;color:var(--ink-3)}
-.dtat{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;min-height:1em}.dtl{font-weight:600}.dtn{color:var(--ink-2);font-size:13px}
-.dtpin{display:inline-grid;place-items:center;vertical-align:1px;margin-right:6px;width:17px;height:17px;border-radius:50%;background:var(--link);color:var(--paper);font:700 10px var(--sans)}
 /* The whole map, small, floating beside the steps while they're on screen. Room after the last step
    lets it scroll up to where the floating map marks it as the step being read. */
 .ovcol.mapped{padding-bottom:50vh}
@@ -569,14 +478,6 @@ a:hover>.rfile,.rfile:hover{text-decoration:underline;text-underline-offset:.18e
 .cxmini .dlegend,.cxmini .dhover,.cxmini .dexpand{display:none}
 .cxmini .diagram.staged [data-reveal=is-future]{opacity:.14}
 .cxminih{font:13px/1.35 var(--sans);color:var(--ink-3);margin-bottom:6px}.cxminih b{color:var(--ink);font-weight:600}
-/* Breadcrumbs through a diagram that builds. */
-.dsteps{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 0;margin:14px 0 2px;font:13.5px/1.3 var(--sans)}
-.dsteps button{border:0;background:none;padding:3px 4px;color:var(--ink-3);border-radius:0;font:inherit}
-.dsteps button+button::before{content:"›";display:inline-block;text-decoration:none;color:var(--rule-2);margin-right:10px}
-.dsteps button:hover{color:var(--ink)}
-.dsteps button.done{color:var(--ink-2)}
-.dsteps button.on{color:var(--ink);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1.5px}
-.dsn{font-variant-numeric:tabular-nums;margin-right:5px;color:var(--ink-3)}
 /* The walkthrough, full screen. */
 .dwalk{display:flex;flex-direction:column;flex:1;min-height:0}
 .dwalkh{padding-right:40px}.dwalkt{font:600 20px var(--serif);margin-bottom:4px}
@@ -584,26 +485,9 @@ a:hover>.rfile,.rfile:hover{text-decoration:underline;text-underline-offset:.18e
 .dwalk>figure.diagram{flex:1;min-height:0}
 .dwalkf{display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--rule)}
 .dwalkc{flex:1;text-align:center;color:var(--ink-3);font-size:13.5px}
-/* Before and after, one at a time. */
 /* Marks: rings and numbered pins over a screenshot or sketch, placed in percent of its box. */
-.dstage{position:relative;display:inline-block;max-width:100%;line-height:0}
-.dstage>.draw{line-height:normal}
-.dstage:has(>.draw){display:block}
-.dmark{position:absolute;border:2px solid var(--link);border-radius:5px;line-height:1.2;pointer-events:none;
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--paper) 55%,transparent);transition:opacity .45s,border-width .15s}
-.dmark.new{border-color:var(--pos)}.dmark.changed{border-color:var(--warn)}.dmark.removed{border-color:var(--neg);border-style:dashed}
-.dmark.point{width:0;height:0;border:0;box-shadow:none}
-.dmpin{position:absolute;left:-11px;top:-11px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;
-  background:var(--link);color:var(--paper);font:700 11px var(--sans);border:2px solid var(--paper)}
-.dmark.new .dmpin{background:var(--pos)}.dmark.changed .dmpin{background:var(--warn)}.dmark.removed .dmpin{background:var(--neg)}
-.dmlbl{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;font:500 11.5px/1.3 var(--sans);color:var(--ink);
-  background:var(--paper);border:1px solid var(--rule-2);border-radius:4px;padding:2px 7px}
-.dmark.point .dmlbl{left:14px;top:-10px}
 #lightbox>.dstage{max-width:92vw;max-height:92vh}#lightbox>.dstage>img{max-width:92vw;max-height:92vh;display:block}
 /* A screenshot's title reads as a caption under the picture, centered with it, not a heading off to its left. */
-.diagram.media{display:flex;flex-direction:column}
-.diagram.media .dtitle{order:1;font:500 13.5px var(--sans);color:var(--ink-3);text-align:center;margin:10px 0 0;padding:0}
-.diagram.media .dcap{order:2;align-self:center;text-align:center}
 .cxvis .diagram.media .dtitle{text-align:left}
 
 .cxvis .dmedia img,.cxvis .dmedia video{margin:0}
@@ -793,12 +677,6 @@ body.submitting header .diffonly{display:none}
 body.done .layout,body.done #submitview{display:none}
 body.done #doneview{display:block}
 body.done header .diffonly{display:none}
-.donebox{text-align:center}
-.donebox h2{margin:14px 0 10px;font:600 38px/1.15 var(--serif);letter-spacing:-.018em}
-.donebox>p,.donebox .svnote{font:italic 18px/1.5 var(--serif);color:var(--ink-2)}
-.donecheck{font:300 44px/1 var(--serif);color:var(--pos)}
-.donebox .svactions{justify-content:center;margin-top:28px}
-.donenotes{text-align:left;font-size:15px;margin:18px auto;max-width:520px}
 .svactions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .svactions .sp{flex:1}
 
@@ -1148,7 +1026,6 @@ details.recchecks{border-left:0;padding-left:0}
 /* A thread's posts: rules between them, none after the last. */
 .thread .tcm{border-bottom:0}
 .thread .tcm+.tcm{border-top:1px solid var(--rule)}
-/* Narrow windows: the file count gives way so the header keeps to two rows. */
 /* You write prose in the editor, so it uses the text face; code blocks inside still read as code once previewed. */
 .editor textarea{font:15px/1.55 var(--sans)}
 
@@ -1280,42 +1157,11 @@ body.recs main{padding-top:10px}
 
 
 
-/* Data model: records as cards of fields, reference lines to what they point at. */
-.dsvg.dmodel .dsep{stroke:var(--rule-2)}.dsvg.dmodel .dent{font-weight:600}
-.dsvg.dmodel .dfield text{font-size:12px}.dsvg.dmodel .dtype{fill:var(--ink-3);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}
-.dsvg.dmodel .dkey{fill:var(--warn)}.dsvg.dmodel .dwas{text-decoration:line-through;fill:var(--neg)}
-/* A field's highlight is a fill only: the record's border styles would otherwise box in each row. */
-.dsvg.dmodel .dn .dfbg{fill:transparent;stroke:none;stroke-dasharray:none}.dsvg.dmodel .dn .dfield.new .dfbg{fill:var(--pos-wash)}.dsvg.dmodel .dn .dfield.removed .dfbg{fill:var(--neg-wash)}
-.dsvg.dmodel .dfield.removed text{fill:var(--neg);text-decoration:line-through}.dsvg.dmodel .dn .dfield.changed .dfbg{fill:color-mix(in srgb,var(--warn) 12%,transparent)}
-.dsvg.dmodel .dfk{fill:var(--ink-3)}.dsvg.dmodel .dfk.new{fill:var(--pos)}.dsvg.dmodel .dfk.changed{fill:var(--warn)}.dsvg.dmodel .dfk.removed{fill:var(--neg)}
-/* Journey: sketched screens left to right, an arrow saying what the person does next. */
-.djourney{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 0}
-.djscreen{width:var(--sw,230px);display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:10px;border:1px solid transparent;transition:opacity .45s}
-.djscreen.new{border-color:var(--pos);background:var(--pos-wash)}.djscreen.changed{border-color:var(--warn)}.djscreen.removed{border-color:var(--neg);border-style:dashed;opacity:.7}
-.djtitle{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
-.djpin{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--paper);font-size:11px}
-.djnote{font-size:12px;color:var(--ink-3)}
-.djarrow{display:flex;flex-direction:column;align-items:center;gap:2px;width:96px;padding:0 4px;transition:opacity .45s}
-.djarrow>i{display:block;width:100%;height:10px;background:linear-gradient(var(--ink-3),var(--ink-3)) 0 50%/calc(100% - 7px) 1.25px no-repeat;clip-path:none;position:relative}
-.djarrow>i::after{content:"";position:absolute;right:0;top:0;border:5px solid transparent;border-left:7px solid var(--ink-3);border-right:0}
-.djact{font-size:11.5px;color:var(--ink-2);text-align:center;line-height:1.3}
-.djscreen[data-reveal=is-future],.djarrow[data-reveal=is-future]{opacity:0}.djscreen[data-reveal=is-past],.djarrow[data-reveal=is-past]{opacity:.32}
 
 /* Links between diagrams: a linked part shows a pointer and a small arrow, and the part a link
    lands on flashes once. */
-.diagram [data-link]{cursor:pointer}
-.dsvg .dlinkmark{fill:var(--link);font-size:11px;pointer-events:none}
-.djscreen[data-link]:hover{outline:1px dashed var(--link);outline-offset:2px}.djlink{color:var(--link);font-weight:400}
-.dsvg .dlanded{animation:dlandedsvg 1.8s ease-out}
 @keyframes dlandedsvg{0%,40%{filter:drop-shadow(0 0 5px var(--link)) drop-shadow(0 0 2px var(--link))}100%{filter:none}}
-figure.diagram.dlanded,.djscreen.dlanded{animation:dlanded 1.8s ease-out}
 @keyframes dlanded{0%,40%{outline:2px solid var(--link);outline-offset:4px}100%{outline:2px solid transparent;outline-offset:8px}}
 .dback{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;padding:6px 14px;border-radius:18px;border:1px solid var(--rule-2);background:var(--paper);color:var(--ink);font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .dback.hidden{display:none}
 
-/* A click-through journey: one screen at a time, larger, the marked parts opening the next. */
-.djourney.clickable{position:relative}
-.djhint{width:100%;text-align:center;font-size:12px;color:var(--ink-3);margin:8px 0 0}
-.djourney.playing>.djarrow,.djourney.playing>.djscreen:not(.at),.djourney.playing>.djhint{display:none}
-.djourney.playing>.djscreen.at{opacity:1!important}.djourney.playing>.djscreen.at>.draw{zoom:1.45}
-.djourney.playing>.djscreen.at{width:calc(var(--sw,230px) * 1.45 + 18px)}
