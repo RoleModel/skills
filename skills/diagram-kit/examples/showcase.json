@@ -1,0 +1,894 @@
+{
+ "title": "Diagram kit showcase",
+ "intro": "Every kind the kit draws, around a pretend feature: a project now belongs to a company.",
+ "diagrams": [
+  {
+   "kind": "html",
+   "title": "Every sketch part",
+   "html": "<div class='grid' style='--cols:3;gap:22px'><div class='col' style='gap:6px'><span class='tag'>box / arrow / tag</span><div class='row'><span class='box'>Plain</span><span class='arrow'></span><span class='box new'>New</span><span class='box changed'>Changed</span><span class='box removed'>Removed</span></div><div class='row'><span class='tag'>tag</span><span class='muted small'>muted small</span><span class='add'>add</span><span class='del'>del</span><span class='accent'>accent</span><code>code</code></div></div><div class='col' style='gap:6px'><span class='tag'>screen</span><div class='screen'><div class='bar'>Window</div><div class='body'><div class='ui-line' style='--w:80%'></div><div class='ui-line' style='--w:50%'></div><div class='ui-img'>image</div><div class='row'><span class='ui-btn'>Cancel</span><span class='ui-btn primary'>Save</span><span class='ui-btn ghost'>Ghost</span></div></div></div></div><div class='col' style='gap:6px'><span class='tag'>browser / phone</span><div class='row' style='align-items:flex-start'><div class='screen browser' style='width:170px'><div class='bar' data-url='app.example.com/x'></div><div class='body'><div class='ui-line'></div></div></div><div class='phone' style='--w:110px'><div class='body'><div class='ui-line'></div><span class='ui-btn primary'>Go</span></div></div></div></div><div class='col' style='gap:6px'><span class='tag'>inputs</span><span class='ui-input'>Text</span><span class='ui-select'>Choose</span><span class='ui-search'>Search</span><span class='ui-date'>12 Nov</span><span class='ui-textarea'>Notes</span></div><div class='col' style='gap:6px'><span class='tag'>fields</span><label class='ui-field'><span>Name</span><span class='ui-input'>Warehouse</span><span class='ui-hint'>Shown to the team</span></label><label class='ui-field error'><span>Slug</span><span class='ui-input'>acme ltd</span><span class='ui-error'>Use dashes</span></label></div><div class='col' style='gap:6px'><span class='tag'>choices</span><div class='row'><span class='ui-check on'>Check</span><span class='ui-check'>Off</span><span class='ui-radio on'>Radio</span><span class='ui-radio'>Off</span></div><div class='row'><span class='ui-toggle on'>On</span><span class='ui-toggle'>Off</span></div><div class='ui-slider' style='--v:30%'></div><div class='ui-progress' style='--v:65%'></div></div><div class='col' style='gap:6px'><span class='tag'>tabs / nav / menu</span><div class='ui-tabs'><span class='on'>Details</span><span>Members</span><span>Billing</span></div><div class='row' style='align-items:flex-start'><div class='ui-nav'><span class='on'>Home</span><span>Projects</span></div><div class='ui-menu'><span>Rename</span><span class='on'>Archive</span><span>Delete</span></div></div></div><div class='col' style='gap:6px'><span class='tag'>crumbs / pager / stepper</span><div class='ui-crumbs'><span>Settings</span><span>Company</span><span>Members</span></div><div class='ui-pager'><span class='on'>1</span><span>2</span><span>3</span></div><div class='ui-stepper'><span class='done'>Details</span><span class='on'>Members</span><span>Billing</span></div></div><div class='col' style='gap:6px'><span class='tag'>chips / avatar / badge</span><div class='row'><span class='ui-chip'>admin</span><span class='ui-avatar'>JS</span><span class='ui-badge'>3</span><span class='ui-kbd'>\u2318</span><span class='ui-kbd'>K</span><span class='ui-link'>View all</span><span class='ui-spinner'></span></div><span class='ui-tooltip'>Only admins can invite</span></div><div class='col' style='gap:6px'><span class='tag'>feedback</span><span class='ui-toast new'>Project created</span><span class='ui-toast removed'>Couldn't save</span><div class='ui-banner'>Billing is overdue</div><div class='ui-empty'>No drawings yet</div></div><div class='col' style='gap:6px'><span class='tag'>card / list</span><div class='ui-card'><div class='title'>Warehouse</div><div class='ui-line' style='--w:70%'></div></div><div class='ui-list'><div>Roof survey</div><div class='new'>Warehouse</div><div class='changed'>Lobby</div><div class='removed'>Old site</div><div class='on'>Selected</div></div></div><div class='col' style='gap:6px'><span class='tag'>table</span><table class='ui-table'><tr><th>Name</th><th>Role</th></tr><tr><td>Jo</td><td>admin</td></tr><tr class='new'><td>Sam</td><td>member</td></tr><tr class='removed'><td>Al</td><td>member</td></tr><tr class='changed'><td>Kim</td><td>owner</td></tr></table></div><div class='col' style='gap:6px'><span class='tag'>header / app / drawer</span><div class='screen'><div class='body'><div class='ui-header'><span class='title'>Projects</span><span class='ui-btn primary'>New</span></div><div class='ui-app'><div class='ui-nav'><span class='on'>All</span><span>Mine</span></div><div class='row' style='align-items:stretch'><div class='col' style='flex:1'><div class='ui-line'></div></div><div class='ui-drawer'><b>Details</b><div class='ui-line'></div></div></div></div></div></div></div><div class='col' style='gap:6px'><span class='tag'>overlay</span><div class='scrim'><div class='modal'><div class='title'>Archive?</div><div class='row' style='justify-content:flex-end'><span class='ui-btn'>Cancel</span><span class='ui-btn primary click'>Archive</span></div></div></div><span><span class='cursor'></span> cursor</span></div><div class='col' style='gap:6px'><span class='tag'>loading / upload / bars</span><div class='ui-skeleton'></div><div class='ui-skeleton' style='--w:60%'></div><div class='ui-upload'>Drop a logo</div><div class='ui-bars' style='--h:40px'><i style='--v:30%'></i><i class='on' style='--v:70%'></i><i class='new' style='--v:90%'></i><i class='removed' style='--v:40%'></i></div></div><div class='col' style='gap:6px'><span class='tag'>email</span><div class='email'><div class='head'><span>From</span><span>Acme</span><span>Subject</span><span>Created</span></div><div class='body'><div class='ui-line'></div><span class='ui-btn primary'>Open</span></div></div></div><div class='col' style='gap:6px'><span class='tag'>marks</span><div class='row'><span class='ui-btn hl'>hl</span><span class='ui-btn hl new'>hl new</span><span class='ui-btn hl removed'>hl removed</span><span class='ghost'>ghost</span><span class='cross'>cross</span></div><div class='row'><span class='note'><span class='pin'>1</span> A sticky note</span></div></div><div class='col' style='gap:6px'><span class='tag'>record / split</span><div class='record'><div class='title'>Order</div><div><span>status</span><span>shipped</span></div><div class='new'><span>company</span><span>Acme</span></div><div class='changed'><span>total</span><span>\u00a340</span></div><div class='removed'><span>owner</span><span>Jo</span></div></div></div><div class='col' style='gap:6px'><span class='tag'>flow / state / timeline / meter</span><div class='flow'><span class='state'>Draft</span><span class='state new'>Review</span><span class='state changed'>Live</span><span class='state removed'>Gone</span></div><div class='timeline'><div>Start</div><div class='new'>Lock</div><div class='ghost'>Skip</div><div class='removed'>Old</div></div><div class='meter'><span>Before</span><i style='--v:40%'></i><span>40</span><span>After</span><i class='new' style='--v:70%'></i><span>70</span></div></div></div>"
+  },
+  {
+   "kind": "svg",
+   "title": "Drawing by hand: arrows, measurements, points and fills",
+   "svg": "<svg viewBox='0 0 520 230'><rect class='f-grid' width='520' height='230'/><rect x='40' y='40' width='120' height='70' class='s-old s-dash' fill='none'/><rect x='40' y='40' width='120' height='70' class='ghost s-muted' fill='none' transform='rotate(35 40 40)'/><path class='move' d='M160 40 A120 120 0 0 1 138 110'/><circle class='origin' cx='40' cy='40' r='6'/><line class='origin' x1='32' y1='40' x2='48' y2='40'/><line class='origin' x1='40' y1='32' x2='40' y2='48'/><text class='lbl old' x='48' y='30'>old pivot: corner</text><rect x='300' y='60' width='120' height='70' class='f-new s-new'/><rect x='300' y='60' width='120' height='70' class='s-new s-dash' fill='none' transform='rotate(35 360 95)'/><circle class='pt new' cx='360' cy='95' r='4'/><text class='lbl new' x='368' y='90'>new pivot: centre</text><rect class='handle' x='355' y='36' width='10' height='10'/><line x1='360' y1='46' x2='360' y2='60' class='s-accent'/><line class='dim' x1='300' y1='150' x2='420' y2='150'/><text class='lbl mono' x='360' y='162' text-anchor='middle'>120</text><line class='to s-accent' x1='200' y1='180' x2='280' y2='180'/><text class='lbl accent' x='240' y='172' text-anchor='middle'>now</text><rect x='40' y='160' width='110' height='45' class='f-hatch s-old'/><text class='lbl old' x='95' y='187' text-anchor='middle'>no longer allowed</text></svg>"
+  },
+  {
+   "kind": "model",
+   "id": "data",
+   "title": "Projects now belong to a company",
+   "caption": "A project points at its company; a membership ties a person to each company they are in.",
+   "entities": [
+    {
+     "id": "company",
+     "label": "Company",
+     "status": "new",
+     "fields": [
+      {
+       "name": "id",
+       "key": "pk",
+       "type": "bigint"
+      },
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "slug",
+       "type": "string"
+      }
+     ]
+    },
+    {
+     "id": "user",
+     "label": "User",
+     "fields": [
+      {
+       "name": "id",
+       "key": "pk",
+       "type": "bigint"
+      },
+      {
+       "name": "email",
+       "type": "string"
+      },
+      {
+       "name": "owner_id",
+       "type": "bigint",
+       "status": "removed"
+      }
+     ]
+    },
+    {
+     "id": "membership",
+     "label": "Membership",
+     "status": "new",
+     "fields": [
+      {
+       "name": "id",
+       "key": "pk",
+       "type": "bigint"
+      },
+      {
+       "name": "user_id",
+       "to": "user"
+      },
+      {
+       "name": "company_id",
+       "to": "company"
+      },
+      {
+       "name": "role",
+       "type": "enum"
+      }
+     ]
+    },
+    {
+     "id": "project",
+     "label": "Project",
+     "status": "changed",
+     "link": "journey#create",
+     "fields": [
+      {
+       "name": "id",
+       "key": "pk",
+       "type": "bigint"
+      },
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "company_id",
+       "to": "company",
+       "status": "new"
+      },
+      {
+       "name": "visibility",
+       "type": "enum",
+       "was": "boolean",
+       "status": "changed"
+      },
+      {
+       "name": "user_id",
+       "to": "user",
+       "status": "removed"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "journey",
+   "id": "journey",
+   "title": "Starting a project in a second company",
+   "screens": [
+    {
+     "id": "list",
+     "title": "Projects",
+     "then": "clicks New project",
+     "html": "<div class='screen'><div class='body'><div class='ui-header'><span class='title'>Projects</span><span class='ui-btn primary click' data-next='create'>New project</span></div><div class='ui-list'><div>Roof survey</div><div>Lobby refit</div></div></div></div>"
+    },
+    {
+     "id": "create",
+     "link": "data#project",
+     "title": "New project",
+     "status": "new",
+     "then": "picks Acme, saves",
+     "html": "<div class='screen'><div class='body'><div class='ui-field'><span>Name</span><span class='ui-input'>Warehouse</span></div><div class='ui-field hl new'><span>Company</span><span class='ui-select'>Acme Ltd</span></div><div class='row' style='justify-content:flex-end'><span class='ui-btn primary' data-next='done'>Create</span></div></div></div>"
+    },
+    {
+     "id": "done",
+     "title": "Warehouse",
+     "status": "changed",
+     "note": "The company shows under the title.",
+     "html": "<div class='screen'><div class='body'><div class='ui-crumbs'><span data-next='list'>Acme Ltd</span><span>Warehouse</span></div><div class='ui-toast new'>Project created</div><div class='ui-empty'>No drawings yet</div></div></div>"
+    }
+   ]
+  },
+  {
+   "kind": "html",
+   "title": "More of the sketch kit",
+   "html": "<div class='row' style='align-items:flex-start;gap:18px'><div class='screen browser' style='width:300px'><div class='bar' data-url='app.example.com/settings'></div><div class='body'><div class='ui-crumbs'><span>Settings</span><span>Company</span></div><div class='ui-stepper'><span class='done'>Details</span><span class='on'>Members</span><span>Billing</span></div><label class='ui-field error'><span>Slug</span><span class='ui-input'>acme ltd</span><span class='ui-error'>Use letters, numbers and dashes</span></label><div class='ui-search'>Find a member</div><div class='ui-list'><div class='new'><span class='ui-avatar'>JS</span>Jo Smith<span class='ui-chip'>admin</span></div><div class='removed'><span class='ui-avatar'>AB</span>Al Brown</div></div><div class='ui-pager'><span class='on'>1</span><span>2</span><span>3</span></div></div></div><div class='col' style='width:220px'><div class='ui-progress' style='--v:65%'></div><div class='ui-slider' style='--v:30%'></div><div class='ui-skeleton'></div><div class='ui-skeleton' style='--w:70%'></div><span class='ui-tooltip'>Only admins can invite</span><div class='ui-upload'>Drop a logo here</div><div class='ui-bars' style='--h:50px'><i style='--v:30%'></i><i style='--v:55%'></i><i class='new' style='--v:80%'></i><i style='--v:40%'></i></div><span><span class='ui-kbd'>\u2318</span> <span class='ui-kbd'>K</span> <span class='ui-spinner'></span> <span class='ui-link'>View all</span></span></div><div class='email' style='width:240px'><div class='head'><span>From</span><span>Acme projects</span><span>Subject</span><span>Warehouse was created</span></div><div class='body'><div class='ui-line' style='--w:90%'></div><div class='ui-line' style='--w:60%'></div><span class='ui-btn primary'>Open project</span></div></div></div>"
+  },
+  {
+   "kind": "flow",
+   "title": "Starting a project for a company",
+   "caption": "Built in steps: click a step under it to see what it adds.",
+   "nodes": [
+    {
+     "id": "open",
+     "label": "Opens New Project",
+     "shape": "start",
+     "step": 1
+    },
+    {
+     "id": "many",
+     "label": "In more than one company?",
+     "shape": "decision",
+     "step": 1,
+     "note": "Most people belong to one"
+    },
+    {
+     "id": "pick",
+     "label": "Picks the company",
+     "status": "new",
+     "step": 2,
+     "pin": 1,
+     "note": "Defaults to the last one used"
+    },
+    {
+     "id": "own",
+     "label": "Uses their company",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "id": "save",
+     "label": "Project saved to the company",
+     "status": "changed",
+     "step": 3,
+     "link": "data#project",
+     "note": "Was saved to the person"
+    },
+    {
+     "id": "team",
+     "label": "Team sees it",
+     "status": "new",
+     "step": 4
+    },
+    {
+     "id": "done",
+     "label": "Lands on the project",
+     "shape": "end",
+     "step": 3
+    }
+   ],
+   "edges": [
+    [
+     "open",
+     "many"
+    ],
+    [
+     "many",
+     "pick",
+     "yes"
+    ],
+    [
+     "many",
+     "own",
+     "no"
+    ],
+    [
+     "pick",
+     "save"
+    ],
+    [
+     "own",
+     "save"
+    ],
+    [
+     "save",
+     "done"
+    ],
+    [
+     "save",
+     "team",
+     "shared"
+    ]
+   ],
+   "stages": [
+    "Open New Project",
+    "Pick the company",
+    "Save",
+    "The team sees it"
+   ]
+  },
+  {
+   "kind": "html",
+   "title": "Creating a project, one step at a time",
+   "caption": "A sketch that builds: each part carries `data-step`, and marks can too.",
+   "stages": [
+    "The dialog opens",
+    "Pick the company",
+    "Create it",
+    "Everyone is told"
+   ],
+   "html": "<div class='row' style='align-items:flex-start;gap:24px'><div class='screen browser' style='width:520px'><div class='bar' data-url='portal.example.com/projects'>Projects</div><div class='body'><table class='ui-table'><tr><th>Name</th><th>Company</th></tr><tr><td>Roof build</td><td>RoleModel</td></tr><tr class='new' data-step='3'><td>Footings</td><td>Acme</td></tr></table><div class='scrim'><div class='modal' style='min-width:260px'><div class='title'>New project</div><span class='ui-input'>Footings</span><span class='ui-select' data-step='2'>Acme</span><div class='row' style='justify-content:flex-end'><span class='ui-btn'>Cancel</span><span class='ui-btn primary'>Create project</span><span class='cursor' data-step='3'></span></div></div></div></div></div><div class='col' style='gap:12px;padding-top:40px'><span class='ui-toast new' data-step='4'>Footings was added to Acme</span><div class='ui-card' data-step='4'><b>3 people notified</b><div class='row'><span class='ui-avatar'>MI</span><span class='ui-avatar'>JS</span><span class='ui-avatar'>AK</span></div></div></div></div>",
+   "marks": [
+    {
+     "at": ".ui-select",
+     "status": "new",
+     "pin": 1,
+     "label": "New",
+     "step": 2
+    }
+   ]
+  },
+  {
+   "kind": "states",
+   "title": "A project's status",
+   "caption": "This one builds: step through it with the breadcrumbs, or expand it for the walkthrough.",
+   "stages": [
+    "Today",
+    "Review is added",
+    "Sending back",
+    "Closing"
+   ],
+   "states": [
+    {
+     "id": "draft",
+     "label": "Draft",
+     "initial": true,
+     "step": 1
+    },
+    {
+     "id": "review",
+     "label": "In review",
+     "status": "new",
+     "note": "New: a second person signs off",
+     "step": 2
+    },
+    {
+     "id": "active",
+     "label": "Active",
+     "step": 1
+    },
+    {
+     "id": "closed",
+     "label": "Closed",
+     "final": true,
+     "step": 4
+    }
+   ],
+   "transitions": [
+    {
+     "from": "draft",
+     "to": "review",
+     "label": "submit",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "from": "review",
+     "to": "active",
+     "label": "approve",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "from": "review",
+     "to": "draft",
+     "label": "send back",
+     "status": "new",
+     "step": 3
+    },
+    {
+     "from": "draft",
+     "to": "active",
+     "label": "publish",
+     "status": "removed",
+     "step": 1
+    },
+    {
+     "from": "active",
+     "to": "closed",
+     "label": "close",
+     "step": 4
+    }
+   ]
+  },
+  {
+   "kind": "table",
+   "title": "Who can do what with a company's projects",
+   "columns": [
+    "",
+    "See",
+    "Edit",
+    "Delete"
+   ],
+   "rows": [
+    [
+     "Owner",
+     "Yes",
+     "Yes",
+     "Yes"
+    ],
+    [
+     "Member",
+     "Yes",
+     {
+      "v": "Yes",
+      "was": "No",
+      "status": "changed"
+     },
+     "No"
+    ],
+    {
+     "cells": [
+      "Guest",
+      "Their own",
+      "No",
+      "No"
+     ],
+     "status": "new"
+    },
+    {
+     "cells": [
+      "Anyone with the link",
+      "Yes",
+      "No",
+      "No"
+     ],
+     "status": "removed"
+    }
+   ]
+  },
+  {
+   "kind": "timeline",
+   "title": "What happens after saving",
+   "events": [
+    {
+     "label": "Saved",
+     "at": "0 s"
+    },
+    {
+     "label": "Company notified",
+     "at": "~1 s",
+     "status": "new",
+     "note": "One email per company",
+     "pin": 1
+    },
+    {
+     "label": "Shows in lists",
+     "at": "~1 s"
+    },
+    {
+     "label": "Weekly digest",
+     "at": "Monday",
+     "status": "removed",
+     "note": "Replaced by the notice"
+    }
+   ]
+  },
+  {
+   "kind": "sequence",
+   "title": "Inviting a teammate to the project",
+   "actors": [
+    "Owner",
+    {
+     "id": "app",
+     "label": "Portal",
+     "status": "changed"
+    },
+    "Teammate"
+   ],
+   "messages": [
+    {
+     "from": "Owner",
+     "to": "app",
+     "label": "invites by email",
+     "pin": 1
+    },
+    {
+     "from": "app",
+     "to": "app",
+     "label": "checks the company",
+     "status": "new"
+    },
+    {
+     "from": "app",
+     "to": "Teammate",
+     "label": "sends the invite"
+    },
+    {
+     "divider": "later"
+    },
+    {
+     "from": "Teammate",
+     "to": "app",
+     "label": "accepts",
+     "status": "new",
+     "pin": 2
+    },
+    {
+     "from": "app",
+     "to": "Owner",
+     "label": "Joined",
+     "reply": true
+    }
+   ]
+  },
+  {
+   "kind": "html",
+   "title": "A screen sketched by hand",
+   "caption": "Only ready-made classes: a browser window, side nav, tabs, a table with row states, a dialog over a dimmed screen, select, toggle, checkbox, a pointer on the button, a toast, a phone. Marks ring parts of it like a screenshot.",
+   "html": "<div class='row' style='align-items:flex-start;gap:24px'><div class='screen browser' style='width:480px'><div class='bar' data-url='portal.example.com/projects'>Projects</div><div class='body'><div class='row' style='align-items:flex-start;gap:14px'><div class='ui-nav'><span>Home</span><span class='on'>Projects</span><span>Billing</span></div><div class='col' style='flex:1'><div class='ui-tabs'><span class='on'>Active</span><span>Archived</span></div><table class='ui-table'><tr><th>Name</th><th>Company</th></tr><tr><td>Roof build</td><td>RoleModel</td></tr><tr class='new'><td>Footings</td><td>Acme</td></tr><tr class='removed'><td>Old bid</td><td>Acme</td></tr></table><div class='scrim'><div class='modal'><div class='title'>New project</div><span class='ui-input'>Project name</span><span class='ui-select'>RoleModel Software</span><span class='ui-toggle on'>Notify the team</span><span class='ui-check on'>Copy the last estimate</span><div class='row' style='justify-content:flex-end'><span class='ui-btn'>Cancel</span><span class='ui-btn primary click'>Create project</span></div></div></div></div></div></div></div><div class='col' style='gap:14px'><div class='phone'><div class='body'><div class='row' style='justify-content:space-between'><span class='ui-avatar'>MI</span><span class='ui-badge'>3</span></div><div class='ui-card'><b>Roof build</b><div class='ui-line' style='--w:80%'></div><span class='ui-chip'>RoleModel</span></div><div class='ui-empty'>No archived projects</div></div></div><span class='ui-toast new'>Project created</span></div></div>",
+   "marks": [
+    {
+     "at": ".ui-select",
+     "status": "new",
+     "pin": 1,
+     "label": "New: the company"
+    },
+    {
+     "at": ".ui-toast",
+     "pin": 2
+    }
+   ]
+  },
+  {
+   "kind": "structure",
+   "title": "Announcements in the app (every path at once)",
+   "caption": "Lines run in the gaps between layers on tracks of their own, skip a layer through a clear lane, and never pass behind a box. Hover a box or a line to trace it.",
+   "layers": [
+    "Views",
+    "Controllers",
+    "Policies",
+    "Models"
+   ],
+   "nodes": [
+    {
+     "id": "home",
+     "label": "Home carousel",
+     "layer": "Views",
+     "status": "new"
+    },
+    {
+     "id": "all",
+     "label": "View All",
+     "layer": "Views",
+     "status": "new"
+    },
+    {
+     "id": "admin",
+     "label": "Admin list + editor",
+     "layer": "Views",
+     "status": "new"
+    },
+    {
+     "id": "dash",
+     "label": "Dashboards (\u00d72)",
+     "sub": "was Applications",
+     "layer": "Controllers",
+     "status": "changed",
+     "note": "Renamed from Applications"
+    },
+    {
+     "id": "dis",
+     "label": "DismissalsController",
+     "layer": "Controllers",
+     "status": "new"
+    },
+    {
+     "id": "ann",
+     "label": "AnnouncementsController",
+     "layer": "Controllers",
+     "status": "new"
+    },
+    {
+     "id": "orgp",
+     "label": "OrganizationPolicy",
+     "sub": "show_dashboard?",
+     "layer": "Policies",
+     "status": "changed"
+    },
+    {
+     "id": "disp",
+     "label": "DismissalPolicy",
+     "layer": "Policies",
+     "status": "new"
+    },
+    {
+     "id": "annp",
+     "label": "AnnouncementPolicy",
+     "layer": "Policies",
+     "status": "new"
+    },
+    {
+     "id": "a",
+     "label": "Announcement",
+     "layer": "Models",
+     "status": "new",
+     "link": "data"
+    },
+    {
+     "id": "ad",
+     "label": "AnnouncementDismissal",
+     "layer": "Models",
+     "status": "new"
+    },
+    {
+     "id": "aud",
+     "label": "Audience",
+     "layer": "Models",
+     "status": "new"
+    },
+    {
+     "id": "app",
+     "label": "PortalApp",
+     "layer": "Models"
+    }
+   ],
+   "edges": [
+    [
+     "home",
+     "dash"
+    ],
+    [
+     "home",
+     "dis",
+     "dismiss"
+    ],
+    [
+     "all",
+     "ann"
+    ],
+    [
+     "admin",
+     "ann"
+    ],
+    [
+     "dash",
+     "orgp"
+    ],
+    [
+     "dash",
+     "a",
+     "aimed_at"
+    ],
+    [
+     "dash",
+     "annp",
+     "scope"
+    ],
+    [
+     "dis",
+     "disp"
+    ],
+    [
+     "dis",
+     "ad"
+    ],
+    [
+     "ann",
+     "annp"
+    ],
+    [
+     "orgp",
+     "a"
+    ],
+    [
+     "annp",
+     "aud"
+    ],
+    [
+     "a",
+     "aud"
+    ],
+    [
+     "aud",
+     "app",
+     "enabled apps"
+    ]
+   ]
+  },
+  {
+   "kind": "structure",
+   "title": "Announcements in the app, one path at a time",
+   "caption": "Every box and status is still here; each step adds one path through the layers. Step through it, or expand it.",
+   "layers": [
+    "Views",
+    "Controllers",
+    "Policies",
+    "Models"
+   ],
+   "nodes": [
+    {
+     "id": "home",
+     "label": "Home carousel",
+     "layer": "Views",
+     "status": "new",
+     "step": 1
+    },
+    {
+     "id": "all",
+     "label": "View All",
+     "layer": "Views",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "id": "admin",
+     "label": "Admin list + editor",
+     "layer": "Views",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "id": "dash",
+     "label": "Dashboards (\u00d72)",
+     "sub": "was Applications",
+     "layer": "Controllers",
+     "status": "changed",
+     "note": "Renamed from Applications",
+     "step": 1
+    },
+    {
+     "id": "dis",
+     "label": "DismissalsController",
+     "layer": "Controllers",
+     "status": "new",
+     "step": 3
+    },
+    {
+     "id": "ann",
+     "label": "AnnouncementsController",
+     "layer": "Controllers",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "id": "orgp",
+     "label": "OrganizationPolicy",
+     "sub": "show_dashboard?",
+     "layer": "Policies",
+     "status": "changed",
+     "step": 1
+    },
+    {
+     "id": "disp",
+     "label": "DismissalPolicy",
+     "layer": "Policies",
+     "status": "new",
+     "step": 3
+    },
+    {
+     "id": "annp",
+     "label": "AnnouncementPolicy",
+     "layer": "Policies",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "id": "a",
+     "label": "Announcement",
+     "layer": "Models",
+     "status": "new",
+     "link": "data",
+     "step": 1
+    },
+    {
+     "id": "ad",
+     "label": "AnnouncementDismissal",
+     "layer": "Models",
+     "status": "new",
+     "step": 3
+    },
+    {
+     "id": "aud",
+     "label": "Audience",
+     "layer": "Models",
+     "status": "new",
+     "step": 2
+    },
+    {
+     "id": "app",
+     "label": "PortalApp",
+     "layer": "Models",
+     "step": 2
+    }
+   ],
+   "edges": [
+    {
+     "from": "home",
+     "to": "dash"
+    },
+    {
+     "from": "home",
+     "to": "dis",
+     "label": "dismiss",
+     "step": 3
+    },
+    {
+     "from": "all",
+     "to": "ann"
+    },
+    {
+     "from": "admin",
+     "to": "ann"
+    },
+    {
+     "from": "dash",
+     "to": "orgp"
+    },
+    {
+     "from": "dash",
+     "to": "a",
+     "label": "aimed_at"
+    },
+    {
+     "from": "dash",
+     "to": "annp",
+     "label": "scope"
+    },
+    {
+     "from": "dis",
+     "to": "disp"
+    },
+    {
+     "from": "dis",
+     "to": "ad"
+    },
+    {
+     "from": "ann",
+     "to": "annp"
+    },
+    {
+     "from": "orgp",
+     "to": "a"
+    },
+    {
+     "from": "annp",
+     "to": "aud"
+    },
+    {
+     "from": "a",
+     "to": "aud"
+    },
+    {
+     "from": "aud",
+     "to": "app",
+     "label": "enabled apps"
+    }
+   ],
+   "stages": [
+    "The home carousel",
+    "Viewing and editing",
+    "Dismissing"
+   ]
+  },
+  {
+   "kind": "compare",
+   "title": "Before and after, side by side",
+   "before": {
+    "kind": "flow",
+    "title": "Before",
+    "nodes": [
+     {
+      "id": "a",
+      "label": "New project",
+      "shape": "start"
+     },
+     {
+      "id": "b",
+      "label": "Saved to you"
+     }
+    ],
+    "edges": [
+     [
+      "a",
+      "b"
+     ]
+    ]
+   },
+   "after": {
+    "kind": "flow",
+    "title": "After",
+    "nodes": [
+     {
+      "id": "a",
+      "label": "New project",
+      "shape": "start"
+     },
+     {
+      "id": "c",
+      "label": "Pick company",
+      "status": "new"
+     },
+     {
+      "id": "b",
+      "label": "Saved to the company",
+      "status": "changed"
+     }
+    ],
+    "edges": [
+     [
+      "a",
+      "c"
+     ],
+     [
+      "c",
+      "b"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "html",
+   "title": "Data as a person sees it",
+   "caption": "`.split` with two `.record`s, a `.flow` of `.state`s, a `.flow` of boxes and `.meter`.",
+   "html": "<div class='col' style='gap:22px'><div class='split'><div class='record'><div class='title'>Roof build</div><div><span>Owner</span><span>Malachi</span></div><div class='removed'><span>Visible to</span><span>Only the owner</span></div><div><span>Status</span><span>Draft</span></div></div><div class='record'><div class='title'>Roof build</div><div><span>Owner</span><span>Malachi</span></div><div class='new'><span>Company</span><span>RoleModel</span></div><div class='changed'><span>Status</span><span>Active</span></div></div></div><div class='flow'><span class='state'>Draft</span><span class='state new'>In review</span><span class='state changed'>Active</span><span class='state removed'>Archived</span></div><div class='flow'><div class='box'>Pick company</div><div class='box new'>Check access</div><div class='box'>Save</div></div><div class='meter'><span>Clicks to share</span><i style='--v:80%' class='removed'></i><span>5</span><span></span><i style='--v:20%' class='new'></i><span>1</span></div></div>"
+  },
+  {
+   "kind": "svg",
+   "title": "Raw SVG, with marks on top",
+   "svg": "<svg viewBox='0 0 300 150'><rect x='30' y='30' width='90' height='60' fill='none' class='s-old'/><rect x='160' y='20' width='60' height='90' class='f-new s-new'/><circle cx='190' cy='65' r='3' class='f-accent'/><text x='30' y='135' class='muted'>old pivot: corner \u00b7 new pivot: centre</text></svg>",
+   "marks": [
+    {
+     "x": 10,
+     "y": 20,
+     "pin": 1,
+     "label": "Old pivot",
+     "status": "removed"
+    },
+    {
+     "x": 63.3,
+     "y": 43.3,
+     "pin": 2,
+     "label": "New pivot",
+     "status": "new"
+    }
+   ]
+  }
+ ]
+}

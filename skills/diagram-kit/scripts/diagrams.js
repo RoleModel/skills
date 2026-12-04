@@ -1089,7 +1089,50 @@ const DIAG = (function () {
     });
     return ids;
   }
-  const api = { render, body, problems, advice, partIds, play, focus, walk, trace, isStaged, stagesOf, KINDS };
+  // A diagram as a PNG data URL: drawn off screen with the page's own styles (every <style> and
+  // the colour tokens in force), wrapped in an SVG foreignObject, then painted to a canvas at 2x.
+  // Browser only. Used to post diagrams to GitHub and by the standalone page's save buttons.
+  const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  async function rasterize(src, w, h) {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const k = 2, c = document.createElement('canvas');
+    c.width = Math.ceil((w || img.naturalWidth) * k); c.height = Math.ceil((h || img.naturalHeight) * k);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel') || '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.scale(k, k);
+    ctx.drawImage(img, 0, 0, w || img.naturalWidth, h || img.naturalHeight);
+    return c.toDataURL('image/png');
+  }
+  async function png(d, md) {
+    if (d.kind === 'image') return /^data:image\/png;/.test(d.data || '') ? d.data : d.data ? rasterize(d.data) : null;
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-20000px;top:0;width:880px;padding:16px;background:var(--panel)';
+    host.appendChild(render(d, md));
+    document.body.appendChild(host);
+    try {
+      await nextFrame();
+      const box = host.getBoundingClientRect(), w = Math.ceil(box.width), h = Math.ceil(box.height);
+      // A clone loses shadow roots, so a raw diagram's markup is copied in as plain children.
+      const clone = host.cloneNode(true), shadows = Array.from(host.querySelectorAll('.draw')), copies = Array.from(clone.querySelectorAll('.draw'));
+      shadows.forEach((el, i) => { if (el.shadowRoot && copies[i]) copies[i].innerHTML = el.shadowRoot.innerHTML; });
+      clone.querySelectorAll('.dexpand').forEach((b) => b.remove());
+      clone.style.cssText = 'width:' + w + 'px;padding:16px;box-sizing:border-box';
+      const css = Array.from(document.querySelectorAll('style')).map((x) => x.textContent).join('\n');
+      const cs = getComputedStyle(document.documentElement);
+      const vars = Array.from(new Set(css.match(/--[\w-]+(?=\s*:)/g) || [])).map((v) => v + ':' + cs.getPropertyValue(v)).join(';');
+      const wrap = '<div xmlns="http://www.w3.org/1999/xhtml" style="' + esc(vars) + ';background:var(--panel);color:var(--text);' +
+        'font:14px -apple-system,BlinkMacSystemFont,&quot;Segoe UI&quot;,sans-serif"><style><![CDATA[' + css + ']]></style>' +
+        new XMLSerializer().serializeToString(clone) + '</div>';
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="100%" height="100%">' +
+        wrap + '</foreignObject></svg>';
+      return await rasterize('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), w, h);
+    } finally { host.remove(); }
+  }
+
+  const api = { render, png, body, problems, advice, partIds, play, focus, walk, trace, isStaged, stagesOf, KINDS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   return api;
 })();
