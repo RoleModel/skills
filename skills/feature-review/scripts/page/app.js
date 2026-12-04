@@ -1137,9 +1137,9 @@
         '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '" title="Raise a concern about this behaviour">Raise</button>' +
 '</div>' +
         // The badge sits above the check, so a flagged one reads as different before it is read.
-        // On a flagged check the letter rides on the badge's line, and the text sits under the label.
-        (fl ? '<div class="chkbadge">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + FLAG[fl].icon + FLAG[fl].label + '</div>' : '') +
-        '<div class="chktext">' + (lettered && !fl ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
+        '<div class="chktext">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
+        // The badge sits right over the concern it names, so that text is what stands out.
+        (fl ? '<div class="chkbadge">' + FLAG[fl].icon + FLAG[fl].label + '</div>' : '') +
         (fl && c.note ? '<div class="chkflag md">' + mdHtml(c.note) + '</div>' : '') +
         (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
         (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +

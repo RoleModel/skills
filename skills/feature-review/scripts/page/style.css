@@ -535,7 +535,7 @@ body.recs #recsview{display:block}
 body.recs #filelist{display:none}
 body.recs header .codeonly{display:none}
 .rcount{font-size:14px;color:var(--ink-3);white-space:nowrap;text-align:right;padding-bottom:6px}
-.rcount b{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums;margin-bottom:2px}
+.rcount b{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums;margin:8px 0 0}
 .rhead{margin-bottom:32px}
 
 .rgroup{position:relative;padding:40px 0 28px 56px;margin-top:40px;border-top:1px solid var(--ink)}
@@ -825,7 +825,9 @@ button.big{padding:10px 20px;font-size:15px}
 .chkct{font-size:14px;color:var(--ink-3);margin:-28px 0 24px}
 .cxn{font:400 26px/1 var(--serif);color:var(--ink-3);font-variant-numeric:oldstyle-nums;min-width:28px}
 a.cxchk{display:inline-block;margin-top:8px;font-size:14px}
-.chkstep .cxuser{color:var(--ink-2);margin:-6px 0 12px;max-width:var(--measure)}
+.chkstep .cxuser{color:var(--ink-2);margin:-6px 0 12px 40px;max-width:var(--measure)}
+/* A step's text and screens sit under its title, past the number (28px + the 12px gap). */
+.chkstep>details.chkvis{margin-left:40px}
 details.chkvis,details.recchecks,details.gfiles{margin:12px 0}
 details.chkvis>summary,details.recchecks>summary,details.gfiles>summary{cursor:pointer;color:var(--ink-2);font:500 14px var(--sans);list-style:none;width:max-content;max-width:100%}
 details.chkvis>summary::-webkit-details-marker,details.recchecks>summary::-webkit-details-marker,details.gfiles>summary::-webkit-details-marker{display:none}
@@ -844,13 +846,12 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 /* Flagged checks are callouts: the ones most worth a look. Plain checks stay plain. */
 .chk.flag{border-top:0;margin:10px 0;padding:14px 16px;border-radius:6px}
 .chk.fl-concern{background:color-mix(in srgb,var(--warn) 11%,transparent)}
-.chkbadge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;gap:5px;font-variant:normal;align-items:center;font:600 13px var(--sans);color:var(--warn);margin-bottom:2px}
-.chk.flag .chkbtns{grid-row:1 / span 2}
+.chkbadge{grid-column:1;justify-self:start;display:inline-flex;gap:5px;font-variant:normal;align-items:center;font:600 13px var(--sans);color:var(--warn);margin:8px 0 0}
 #overviewview .chkflag.md,#recsview .chkflag.md,.chkflag{grid-column:1;font:15px/1.5 var(--sans);color:var(--ink-2)}
 .chkflag>p{display:inline;margin:0}
 /* A lettered check's notes line up with its text, not its letter. */
 .chkltr{width:22px;min-width:0}
-.chk.lettered.flag .chktext,.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
+.chk.lettered .chkbadge,.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
 .chk.lettered .chknote{grid-column:1;width:calc(100% - 32px);box-sizing:border-box}
 /* Plain lettered checks take the callout's inset, so every letter sits in one column. */
 .chk.lettered{padding-left:16px;padding-right:16px}
@@ -1120,4 +1121,3 @@ details.gembed[open]>summary::before{transform:rotate(90deg)}
 .gembody td.n{position:static}
 .gopen{display:block;padding:6px 10px;font:13px var(--sans);border-top:1px solid var(--rule)}
 
-.chkbadge .chkltr{width:27px;color:var(--ink-3)}
