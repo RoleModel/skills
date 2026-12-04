@@ -64,6 +64,7 @@
   state.autoYes = state.autoYes || {};
   state.reactions = state.reactions || {};
   state.recNotes = state.recNotes || {};
+  state.groupNotes = state.groupNotes || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -479,15 +480,18 @@
   const noteOf = (r) => (state.recNotes[r.rid] != null ? state.recNotes[r.rid] : r.sids.length ? '' : defaultNote(r));
   const inSummary = (r) => !r.rr && (r.sids.length ? !!noteOf(r).trim() : recStatus(r) === 'yes');
   // Grouped by the code group they belong to, in reading order, each under its title.
+  // The reviewer's own notes on a group come first under it, then its recommendations.
+  const groupNotesOf = (t) => (state.groupNotes[t || ''] || []).map((x) => x.trim()).filter(Boolean);
   const recsMd = (refs = {}) => {
     const list = recs.filter(inSummary);
-    if (!list.length) return '';
     const order = [null].concat(sections.map((g) => g.title));
-    const by = order.map((t) => [t, list.filter((r) => r.group === t)]).filter(([, l]) => l.length);
+    const by = order.map((t) => [t, list.filter((r) => r.group === t), groupNotesOf(t)]).filter(([, l, n]) => l.length || n.length);
+    if (!by.length) return '';
     const line = (r) => '- **' + oneLine(r.title) + '**' + (noteOf(r).trim() ? ': ' + oneLine(noteOf(r)) : '') +
       (r.principle && r.principle.name ? ' _(' + oneLine(r.principle.name) + (r.principle.title ? ', ' + r.principle.title : '') + ')_' : '') +
       (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '');
-    return '**Recommendations**\n\n' + by.map(([t, l]) => (by.length > 1 || t ? '_' + (t || 'Across the change') + '_\n\n' : '') + l.map(line).join('\n')).join('\n\n');
+    return '**' + (list.length ? 'Recommendations' : 'Notes') + '**\n\n' + by.map(([t, l, n]) => (by.length > 1 || t ? '_' + (t || 'Across the change') + '_\n\n' : '') +
+      n.concat(l.map(line)).join('\n\n')).join('\n\n');
   };
 
   // Feature checks: behaviour the agent thinks is worth confirming. The reviewer marks each one
@@ -1650,6 +1654,16 @@
   const fileChips = (list) => list.map((f) => '<a class="rfile ' + f.status + (f.cb.checked ? ' viewed' : '') + (f.auto ? ' auto' : '') + '" href="#f' + f.i +
     '" title="' + esc(f.name + (f.auto ? ' — auto-reviewed: ' + (f.auto.summary || '') : '')) + '">' + esc(f.name.split('/').pop()) +
     ' <span class="add">+' + f.add + '</span><span class="del">-' + f.del + '</span></a>').join('');
+  // Notes on the group as a whole: tucked behind one quiet link until the reviewer writes one.
+  // Each goes into the summary under the group's title.
+  const gKey = (G) => (G.sec && G.sec.title) || '';
+  function gnotesHtml(G) {
+    const list = state.groupNotes[gKey(G)] || [];
+    return '<div class="gnotes" data-gkey="' + esc(gKey(G)) + '">' + (list.length ? '<div class="cxlbl">Your notes on this group</div>' : '') +
+      list.map((t, i) => '<div class="gnote"><textarea rows="2" data-gnote="' + i + '" placeholder="A note on this group for your review summary">' + esc(t) + '</textarea>' +
+        '<button type="button" class="quiet" data-gnrm="' + i + '" title="Remove this note">Remove</button></div>').join('') +
+      '<button type="button" class="gnadd" data-gnadd>' + (list.length ? 'Add another note' : 'Add a note on this group') + '</button></div>';
+  }
   function gistHtml(G) {
     return '<article class="gist">' + (G.why ? '<p class="lede">' + esc(G.why) + '</p>' : '') +
       (G.summary ? '<div class="md">' + mdHtml(G.summary) + '</div>' : '') +
@@ -1660,6 +1674,7 @@
         G.files.map((f) => '<details class="gembed" data-fi="' + f.i + '"><summary><span class="rfile ' + f.status + (f.cb.checked ? ' viewed' : '') + (f.auto ? ' auto' : '') + '">' +
           esc(f.name) + ' <span class="add">+' + f.add + '</span><span class="del">-' + f.del + '</span></span>' +
           (f.auto ? ' <span class="svnote">auto-reviewed</span>' : '') + '</summary><div class="gembody"></div></details>').join('') + '</div></details>' : '') +
+      gnotesHtml(G) +
       '<p class="gnext">' + (G.recs.length ? plural(G.recs.length, 'recommendation') + ' to decide next.' : 'Nothing to decide in this group.') + '</p></article>';
   }
   function pillsHtml() {
@@ -1822,6 +1837,17 @@
     body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
   }, true);
   rv.addEventListener('click', (e) => {
+    const ga = e.target.closest('[data-gnadd],[data-gnrm]');
+    if (ga) {
+      const box = ga.closest('.gnotes'), k = box.dataset.gkey, list = state.groupNotes[k] = state.groupNotes[k] || [];
+      if (ga.dataset.gnrm != null) list.splice(+ga.dataset.gnrm, 1); else list.push('');
+      if (!list.length) delete state.groupNotes[k];
+      save();
+      box.outerHTML = gnotesHtml(recGroups[pos.g]);
+      const tas = rv.querySelectorAll('.gnotes textarea');
+      if (ga.dataset.gnadd != null && tas.length) tas[tas.length - 1].focus();
+      return;
+    }
     const rx = e.target.closest('[data-react]');
     if (rx) {
       const id = rx.dataset.cid, k = rx.dataset.react, list = state.reactions[id] || [];
@@ -1866,6 +1892,8 @@
   });
   // The response box writes the reply as you type; leaving it redraws the card's state.
   rv.addEventListener('input', (e) => {
+    const gn = e.target.closest('[data-gnote]');
+    if (gn) { const k = gn.closest('.gnotes').dataset.gkey; state.groupNotes[k][+gn.dataset.gnote] = gn.value; save(); return; }
     const note = e.target.closest('[data-recnote]');
     if (note) { state.recNotes[note.dataset.recnote] = note.value; save(); return; }
     const box = e.target.closest('[data-rrreply]');
@@ -2230,7 +2258,7 @@
       const r = await post('/api/submit', data);
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
-      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {};
+      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {};
       save();
       mountBody();
       files.forEach(renderFile);

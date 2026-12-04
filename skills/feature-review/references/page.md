@@ -43,7 +43,10 @@ submit did.
   proposal to edit; one with comments has an optional **Add a note to the
   summary**. The summary lists these notes under **Recommendations**, grouped
   by code group, each led by the recommendation's title. A group's summary
-  card lists its files under **Read the code**; each opens its diff in place. `y`/`n` decide
+  card lists its files under **Read the code**; each opens its diff in place.
+  Under them, **Add a note on this group** opens a box for a top-level comment
+  on the group; add as many as needed. Group notes go into the summary under
+  the group's title, before its recommendations. `y`/`n` decide
   (staying on the card), `j`/`k` (or arrows) step through, and the pills under the title jump within
   the group. Recommendations that belong to no group come first, as "Across the
   change". The sidebar is an outline of every group: the current one is open,

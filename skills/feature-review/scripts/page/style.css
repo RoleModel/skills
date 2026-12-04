@@ -1130,3 +1130,14 @@ details.gembed[open]>summary::before{transform:rotate(90deg)}
 .ovhead,.svhead{margin-bottom:20px}
 .ovhead h2,.svhead h2{margin-bottom:0}
 body.recs main{padding-top:10px}
+
+/* Notes on a group: one quiet link until used, then a stack of plain boxes. */
+.gnotes{margin:20px 0 0;max-width:var(--measure)}
+.gnotes>.cxlbl{display:block;margin-bottom:6px}
+.gnote{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+.gnote textarea{flex:1;min-width:0;box-sizing:border-box;font:15px/1.5 var(--sans);padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
+.gnote textarea:focus{outline:0;border-color:var(--ink)}
+.gnote button{flex:none;margin-top:8px;background:none;border:0;padding:0;font:13px var(--sans);color:var(--ink-3);cursor:pointer}
+.gnote button:hover{color:var(--neg)}
+.gnadd{background:none;border:0;padding:0;font:14px var(--sans);color:var(--link);cursor:pointer}
+.gnadd:hover{text-decoration:underline}
