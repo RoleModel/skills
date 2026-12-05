@@ -1167,4 +1167,5 @@ body.recs main{padding-top:10px}
 .chk{position:relative}
 #overviewview .chk .chkapp{position:absolute;grid-area:auto;right:0;bottom:14px;margin:0}
 #overviewview .chk.lettered .chkapp,#overviewview .chk.flag .chkapp{right:16px}
-#overviewview .chk:has(.chkapp){min-height:84px;box-sizing:border-box}
+/* Tall enough that the link keeps at least 16px under the buttons: 14px padding, 30px buttons, 16px, 20px link, 14px. */
+#overviewview .chk:has(.chkapp){min-height:96px;box-sizing:border-box}
