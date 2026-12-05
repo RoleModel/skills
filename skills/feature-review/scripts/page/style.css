@@ -1163,9 +1163,7 @@ body.recs main{padding-top:10px}
 /* Stacked in one column there: the statement and how to check, the buttons, then the badge over its text or note box. */
 .recchecks .chkbadge,.cxchecks .chkbadge{order:12}.recchecks .chkflag,.cxchecks .chkflag{order:13}
 .recchecks .chknote,.cxchecks .chknote{order:14}
-/* The browser link is a footer action: bottom right of the check, under the buttons column. */
-.chk{position:relative}
-#overviewview .chk .chkapp{position:absolute;grid-area:auto;right:0;bottom:14px;margin:0}
-#overviewview .chk.lettered .chkapp,#overviewview .chk.flag .chkapp{right:16px}
-/* Tall enough that the link keeps at least 16px under the buttons: 14px padding, 30px buttons, 16px, 20px link, 14px. */
-#overviewview .chk:has(.chkapp){min-height:96px;box-sizing:border-box}
+/* The browser link sits on the "How to check" line, the row under the check's text, whether or not
+   that check has How to check text, so every link lines up the same way. */
+#overviewview .chk .chkapp{grid-column:2;grid-row:2;align-self:baseline;margin:0}
+#overviewview .chk .chkhow{grid-row:2}
