@@ -267,7 +267,7 @@ the earlier review. The page shows them first, above "Across the change".
 - `status` is `addressed`, `partly`, `open` or `declined` (the author disagreed
   and said why). Anything but `addressed` should say what is left in `still`.
 - `title` defaults to the comment's first line; `reply` shows as a ready **Suggested
-  reply** with **Reply** (send it as is), **Edit** and **Dismiss**; it posts
+  reply** with **Reply** (send it as is), **Edit** and **Dismiss** (greys it out, with Restore); it posts
   only if the reviewer replies.
 - `visuals` take any diagram kind. A `compare` of the code or screen before and
   after the fix is the usual one.

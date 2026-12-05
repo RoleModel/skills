@@ -1633,8 +1633,10 @@
         : r.reply && !state.rrDismissed[r.rid] ? noteCard('Suggested reply', r.reply, '<button type="button" class="quiet" data-rrdis="' + esc(r.rid) + '">Dismiss</button>' +
           '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button><button type="button" class="primary" data-rrsend="' + esc(r.rid) + '">Reply</button>')
           .replace('<span class="reccst yes">In your summary</span>', '<span class="reccst">Not sent unless you reply</span>')
-        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">Reply on the thread</button>' +
-          (r.reply ? ' <button type="button" class="gnadd" data-rrrestore="' + esc(r.rid) + '">Bring back the suggested reply</button>' : '')) + '</div>' +
+        // Dismissed, it stays where it was, greyed like a dismissed comment, with Restore.
+        : r.reply ? noteCard('Suggested reply', r.reply, '<button type="button" data-rrrestore="' + esc(r.rid) + '">Restore</button>')
+          .replace('<span class="reccst yes">In your summary</span>', '<span class="reccst">Dismissed</span>').replace('class="recc notecard"', 'class="recc notecard no"')
+        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">Reply on the thread</button>') + '</div>' +
       '<div class="recdecide">' + (first.url ? '<a class="btn recgo" href="' + esc(first.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : '') +
       '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
       '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Left' : 'Leave') + ' <kbd>i</kbd></button>' +

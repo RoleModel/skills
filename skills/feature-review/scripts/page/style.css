@@ -1177,3 +1177,5 @@ body.recs main{padding-top:10px}
 
 .rrcode{display:inline-block;margin-top:10px;font:14px var(--sans);color:var(--link)}
 .rrcode code{font:12.5px var(--mono)}
+/* A dismissed suggested reply stays in place, greyed like a dismissed comment. */
+.recc.notecard.no>.md,.recc.notecard.no>.svfile{opacity:.45}
