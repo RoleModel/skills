@@ -1949,7 +1949,8 @@
       if (d.rred) openNoteEditor('rr', d.rred, 0);
       else if (d.rrsend) { const rec = findRec(d.rrsend); setRrReply(rec, rec.reply); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
       else if (d.rrdis || d.rrrestore) { const id = d.rrdis || d.rrrestore; if (d.rrdis) state.rrDismissed[id] = true; else delete state.rrDismissed[id]; save(); redrawRec(findRec(id)); }
-      else if (d.rrrm) { const rec = findRec(d.rrrm); setRrReply(rec, ''); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
+      // Removing a reply sets the suggestion aside too, so it doesn't come straight back ready to send.
+      else if (d.rrrm) { const rec = findRec(d.rrrm); setRrReply(rec, ''); if (rec.reply) state.rrDismissed[rec.rid] = true; save(); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
       else if (d.recnoteed) openNoteEditor('r', d.recnoteed, 0);
       else if (d.gnadd != null) openNoteEditor('g', gk.gkey, -1);
       else if (d.gned != null) openNoteEditor('g', gk.gkey, +d.gned);
