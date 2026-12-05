@@ -272,9 +272,10 @@ A re-review stays on the delta:
 - **Lead with what changed since that commit**: a short summary of the new
   commits (`git log --oneline <since>..<head>`) and what they do, as the
   `author` digest or the start of the feature section.
-- **Go through the earlier threads and comments** (the `threads:` line, and
-  your saved `tmp/review/<slug>.review.md` if there is one) and put one entry
-  per thread you started in the guide's `rereview` list: whether the new work
+- **Go through the earlier threads and comments** (the `threads:` line, the
+  `last-review:` line's summary file, and your saved `tmp/review/<slug>.review.md`
+  if there is one) and put one entry per thread you started, and per point in
+  your last summary that asked for something, in the guide's `rereview` list: whether the new work
   addressed it, how, what is still open, a suggested reply, and a before/after
   `compare` when a picture shows the change faster than words. The page shows
   them as a **Re-review** section above "Across the change", with the comment,

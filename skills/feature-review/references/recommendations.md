@@ -258,12 +258,21 @@ the earlier review. The page shows them first, above "Across the change".
       "before": { "kind": "structure", "nodes": [...], "edges": [...] },
       "after": { "kind": "structure", "nodes": [...], "edges": [...] } }] },
   { "thread": "PRRT_kwDO...", "status": "partly",
-    "how": "`.dim` is in the list now.", "still": "There is still no worked example." }
+    "how": "`.dim` is in the list now.", "still": "There is still no worked example." },
+  { "summary": "The step headings read as sentences. Could they be one-word titles?",
+    "title": "Use one-word step titles", "status": "addressed",
+    "how": "Every step title is now one word.", "path": "app/views/steps.rb", "line": 12 }
 ]
 ```
 
 - `thread` is the thread id from the `threads-src` island (the GraphQL `PRRT_` id).
   The build fails on an id that isn't on the PR.
+- `summary` instead of `thread` answers a point you raised in your last
+  review's **summary**, not on a line: quote the point, give it a `title`, and
+  optionally the `path` and `line` the fix is at. The build saves that summary
+  as `<page>.last-review.md` and prints a `last-review:` line; answer every
+  point in it that asked for a change. With no thread to post on, the reply and
+  verdict go into the new review's summary under **From my last review**.
 - `status` is `addressed`, `partly`, `open` or `declined` (the author disagreed
   and said why). Anything but `addressed` should say what is left in `still`.
 - `title` defaults to the comment's first line; `reply` shows as a ready **Suggested
@@ -274,8 +283,9 @@ the earlier review. The page shows them first, above "Across the change".
 
 The reviewer can reply, react to the comments others added since (reactions
 are posted to GitHub after the review), and give a verdict on each:
-**Resolved** (the fix settles the comment; `submit-review` resolves the thread
-on GitHub after the review) or **Still open** (it doesn't; reply to say what is
-left). Replying or reacting is not a verdict. The section's title counts the
-threads marked Resolved.
+**Resolve** (the fix settles the comment; `submit-review` resolves the thread
+on GitHub after the review) or **Keep open** (it doesn't; reply to say what is
+left). Lit, they read Resolved and Open. Replying or reacting is not a verdict.
+The section's title counts the ones resolved. Under how it was addressed, the
+file and line link to the code view.
 

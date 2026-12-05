@@ -66,6 +66,7 @@
   state.recNotes = state.recNotes || {};
   state.groupNotes = state.groupNotes || {};
   state.rrDismissed = state.rrDismissed || {};
+  state.rrNotes = state.rrNotes || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -516,7 +517,14 @@
     return '## Feature concerns\n\n' + list.map((c) => '- ' + c.text.replace(/\s*\n\s*/g, ' ') +
       (checkOf(c).note && checkOf(c).note.trim() ? ': ' + checkOf(c).note.trim().replace(/\s*\n\s*/g, ' ') : '')).join('\n');
   };
-  const fullBody = (refs) => [state.body.trim(), recsMd(refs), concernsMd()].filter(Boolean).join('\n\n');
+  // Points from your last summary, each with your verdict and reply, since there is no thread for them.
+  const earlierMd = () => {
+    const list = rereview.filter((r) => r.t.summary && (recStatus(r) !== 'open' || rrReplyOf(r)));
+    if (!list.length) return '';
+    return '## From my last review\n\n' + list.map((r) => '> ' + oneLine(r.t.comments[0].body) + '\n\n' +
+      '**' + ({ yes: 'Resolved', no: 'Still open' }[recStatus(r)] || 'Noted') + '.**' + (rrReplyOf(r) ? ' ' + rrReplyOf(r).body.trim() : '')).join('\n\n---\n\n');
+  };
+  const fullBody = (refs) => [state.body.trim(), earlierMd(), recsMd(refs), concernsMd()].filter(Boolean).join('\n\n');
   // Diagrams can sit in the overview, in a reading-guide group (shown under its header in the code step), or both.
   // A group's own visuals are diagrams pinned to it, so they show on its gist and above its code.
   const diagrams = ((OV && OV.diagrams) || []).concat((GUIDE.groups || []).flatMap((g) => (g.title ? g.visuals || [] : []).map((d) => Object.assign({ group: g.title }, d))));
@@ -1543,7 +1551,7 @@
       },
       onCancel: done,
     });
-    el.querySelector('.eloc').textContent = kind === 'g' ? 'Note on ' + (key || 'Across the change') : kind === 'rr' ? 'Reply on the thread' : 'Note for the summary';
+    el.querySelector('.eloc').textContent = kind === 'g' ? 'Note on ' + (key || 'Across the change') : kind === 'rr' ? (rec.t.summary ? 'Reply in your summary' : 'Reply on the thread') : 'Note for the summary';
     const start = draft.body;
     noteEdit = { kind, key, idx, el, dirty: () => draft.body.trim() !== String(start).trim() };
     if (prev) redrawNote(prev);
@@ -1594,6 +1602,7 @@
   }
 
   function setRrReply(r, body) {
+    if (r.t.summary) { if (body.trim()) state.rrNotes[r.rid] = body; else delete state.rrNotes[r.rid]; save(); return; }
     const c = rrReplyOf(r);
     if (!body.trim()) state.comments = state.comments.filter((x) => x !== c);
     else if (c) c.body = body;
@@ -1602,8 +1611,8 @@
   }
   // Where the thread sits, as a link into the code view at that line; under how it was addressed,
   // so the reviewer can go and check the answer.
-  const rrCodeLink = (t) => byName.has(t.path)
-    ? '<a class="rrcode" href="#f' + byName.get(t.path).i + '" data-rrgo="' + esc(t.tid) + '">See it in the code &middot; <code>' + esc(t.path.split('/').pop()) + '</code> ' + esc(locLabel(t)) + '</a>'
+  const rrCodeLink = (t, rid) => !t.path ? '' : byName.has(t.path)
+    ? '<a class="rrcode" href="#f' + byName.get(t.path).i + '" data-rrgo="' + esc(rid) + '"><code>' + esc(t.path.split('/').pop()) + '</code> ' + esc(locLabel(t)) + '</a>'
     : '<span class="rrcode svnote">' + esc(t.path) + ' is not in this diff</span>';
   function rrHtml(r) {
     const t = r.t, first = t.comments[0], later = t.comments.slice(1), st = recStatus(r), reply = rrReplyOf(r);
@@ -1615,22 +1624,24 @@
         (c.url ? ' &middot; <a href="' + esc(c.url) + '" target="_blank" rel="noopener">on GitHub</a>' : '') + '</div><div class="md">' + mdHtml(c.body || '') + '</div>' + react + '</div>';
     };
     const parts = [['how', 'How it was addressed'], ['still', 'What is still open']].filter(([k]) => r[k] && String(r[k]).trim());
-    const what = { open: 'Is your comment settled?', yes: 'The thread is resolved on GitHub when you submit',
+    const sum = !!t.summary, where = sum ? 'your summary' : 'the thread';
+    const what = { open: 'Is your comment settled?', yes: sum ? 'Marked resolved in your summary' : 'The thread is resolved on GitHub when you submit',
       no: reply ? 'Stays open; your reply says what is left' : 'Stays open. Reply to say what is left' }[st] || '';
     return '<article class="rec rr ' + st + '" data-rid="' + esc(r.rid) + '"><div class="rectop"><div class="recmeta">' +
       '<span class="rrtag ' + esc(r.status || 'open') + '">' + esc(RR_STATUS[r.status] || RR_STATUS.open) + '</span>' +
+      (sum ? '<span class="stag">From your last summary</span>' : '') +
       (t.resolved ? '<span class="stag">Resolved on GitHub</span>' : '') + (t.outdated ? '<span class="stag">Outdated</span>' : '') + '</div>' +
       '<h3 class="rectitle">' + inlineMd(r.title) + '</h3></div>' +
-      '<div class="rrorig"><div class="cxlbl">' + (PR && first.author === PR.viewer ? 'Your comment' : esc(first.author) + '\'s comment') + '</div><div class="md">' + mdHtml(first.body || '') + '</div></div>' +
+      '<div class="rrorig"><div class="cxlbl">' + (sum ? 'From your last review\'s summary' : PR && first.author === PR.viewer ? 'Your comment' : esc(first.author) + '\'s comment') + '</div><div class="md">' + mdHtml(first.body || '') + '</div></div>' +
       // Before and after, when a picture shows what changed faster than the words.
       ((r.visuals || []).length ? '<div class="recvis" data-recvis="' + esc(r.rid) + '"></div>' : '') +
       (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd>' +
-        (k === 'how' ? rrCodeLink(t) : '') + '</div>').join('') + '</dl>' : rrCodeLink(t)) +
+        (k === 'how' ? rrCodeLink(t, r.rid) : '') + '</div>').join('') + '</dl>' : rrCodeLink(t, r.rid)) +
       (later.length ? '<div class="rrposts"><div class="cxlbl">On the thread since</div>' + later.map(post).join('') + '</div>' : '') +
       // A suggested reply shows ready to send, like a suggested comment: Reply posts it as is, Edit
       // opens the editor on it, Dismiss sets it aside. Once written it is a card with Edit and Remove.
       '<div class="rrreply">' + (isEditing('rr', r.rid, 0) ? noteSlot
-        : reply ? noteCard('Reply on the thread', reply.body, '<button type="button" class="quiet" data-rrrm="' + esc(r.rid) + '">Remove</button>' +
+        : reply ? noteCard(sum ? 'Reply in your summary' : 'Reply on the thread', reply.body, '<button type="button" class="quiet" data-rrrm="' + esc(r.rid) + '">Remove</button>' +
           '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button>').replace('In your summary', 'In your review')
         : r.reply && !state.rrDismissed[r.rid] ? noteCard('Suggested reply', r.reply, '<button type="button" class="quiet" data-rrdis="' + esc(r.rid) + '">Dismiss</button>' +
           '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button><button type="button" class="primary" data-rrsend="' + esc(r.rid) + '">Reply</button>')
@@ -1638,11 +1649,12 @@
         // Dismissed, it stays where it was, greyed like a dismissed comment, with Restore.
         : r.reply ? noteCard('Suggested reply', r.reply, '<button type="button" data-rrrestore="' + esc(r.rid) + '">Restore</button>')
           .replace('<span class="reccst yes">In your summary</span>', '<span class="reccst">Dismissed</span>').replace('class="recc notecard"', 'class="recc notecard no"')
-        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">Reply on the thread</button>') + '</div>' +
+        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">Reply in ' + where + '</button>') + '</div>' +
       '<div class="recdecide">' + (first.url ? '<a class="btn recgo" href="' + esc(first.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : '') +
       '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
-      '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">Still open <kbd>i</kbd></button>' +
-      '<button type="button" data-rec="yes" class="yes' + (st === 'yes' ? ' on' : '') + '">Resolved <kbd>a</kbd></button></div></article>';
+      // A lit button reads as the state (Open, Resolved); unlit, as the action (Keep open, Resolve).
+      '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Open' : 'Keep open') + ' <kbd>i</kbd></button>' +
+      '<button type="button" data-rec="yes" class="yes' + (st === 'yes' ? ' on' : '') + '">' + (st === 'yes' ? 'Resolved' : 'Resolve') + ' <kbd>a</kbd></button></div></article>';
   }
 
   // The flow: one group at a time, its gist first, then each of its recommendations. Recommendations
@@ -1653,9 +1665,17 @@
   // A reply rides on the thread; reactions go on the comments others added since.
   const RR_STATUS = { addressed: 'Addressed', partly: 'Partly addressed', open: 'Not addressed', declined: 'Author disagreed' };
   const REACTIONS = [['+1', '👍'], ['-1', '👎'], ['laugh', '😄'], ['hooray', '🎉'], ['confused', '😕'], ['heart', '❤️'], ['rocket', '🚀'], ['eyes', '👀']];
-  const rereview = (GUIDE.rereview || []).map((e) => Object.assign({}, e, { rid: 'rr:' + e.thread, rr: true, sids: [], t: threadById.get(e.thread) }))
+  // A point from your last review's summary stands in for a thread: the quoted text is the comment,
+  // and the reply and verdict go into this review's summary, since there is no thread to post on.
+  const LAST = META.lastReview || {};
+  const summaryThread = (e, i) => ({ tid: null, summary: true, path: e.path, line: e.line, side: 'RIGHT', anchor: true, resolved: false, outdated: false,
+    comments: [{ id: 'sum' + i, author: PR ? PR.viewer : '', body: e.summary, at: LAST.at, url: LAST.url }] });
+  const rereview = (GUIDE.rereview || []).map((e, i) => Object.assign({}, e, e.summary
+    ? { rid: 'rr:s' + i, rr: true, sids: [], t: summaryThread(e, i) }
+    : { rid: 'rr:' + e.thread, rr: true, sids: [], t: threadById.get(e.thread) }))
     .filter((e) => e.t).map((e) => Object.assign(e, { title: e.title || headline(e.t.comments[0].body) }));
-  const rrReplyOf = (r) => state.comments.find((c) => c.subject === 'reply' && c.thread_id === r.t.tid && c.rr === r.rid);
+  const rrReplyOf = (r) => r.t.summary ? (state.rrNotes[r.rid] ? { body: state.rrNotes[r.rid] } : null)
+    : state.comments.find((c) => c.subject === 'reply' && c.thread_id === r.t.tid && c.rr === r.rid);
   const findRec = (rid) => recs.find((x) => x.rid === rid) || rereview.find((x) => x.rid === rid);
   const rrDone = () => rereview.filter((r) => recStatus(r) === 'yes').length;
   const rrTitle = () => 'Re-review · ' + rrDone() + ' of ' + rereview.length + ' resolved';
@@ -1953,7 +1973,7 @@
     const chk = e.target.closest('[data-chk]');
     if (chk) { onCheck(chk, rv); return; }
     const rg = e.target.closest('[data-rrgo]');
-    if (rg) { e.preventDefault(); const t = threadById.get(rg.dataset.rrgo); showInDiff(t); return; }
+    if (rg) { e.preventDefault(); const rec = findRec(rg.dataset.rrgo); if (rec) showInDiff(rec.t); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
       const s = suggestions.find((x) => x.sid === go.dataset.go);
@@ -2201,7 +2221,7 @@
   function refreshSubmit() {
     $('svready').innerHTML = readiness();
     const n = state.comments.length, nr = state.comments.filter((c) => c.subject === 'reply').length;
-    const nre = Object.values(state.reactions).flat().length, nres = rereview.filter((r) => recStatus(r) === 'yes' && !r.t.resolved).length;
+    const nre = Object.values(state.reactions).flat().length, nres = rereview.filter((r) => r.t.tid && recStatus(r) === 'yes' && !r.t.resolved).length;
     const posts = [fullBody() ? 'your summary' : '', n - nr ? plural(n - nr, 'line comment') : '', nr ? plural(nr, 'reply', 'replies') : '', nre ? plural(nre, 'reaction') : '']
       .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
     $('svposts').innerHTML = posts || nres ? (posts ? 'Posts ' + posts + '.' : '') + (nres ? (posts ? ' Then resolves ' : 'Resolves ') + plural(nres, 'earlier thread') + ' on GitHub.' : '')
@@ -2264,8 +2284,8 @@
         principle: r.principle && r.principle.name ? { name: r.principle.name, guide: r.principle.guide || null } : null,
         from_concern: !!state.autoYes[r.rid] || undefined })),
       auto_reviewed: files.filter((f) => f.auto).map((f) => ({ path: f.name, summary: f.auto.summary || '' })),
-      rereview: rereview.map((r) => ({ thread: r.t.tid, title: r.title, path: r.t.path, status: r.status || 'open', decision: recStatus(r), replied: !!rrReplyOf(r) })),
-      resolve_threads: rereview.filter((r) => recStatus(r) === 'yes' && !r.t.resolved).map((r) => r.t.tid),
+      rereview: rereview.map((r) => ({ thread: r.t.tid, from_summary: !!r.t.summary || undefined, title: r.title, path: r.t.path, status: r.status || 'open', decision: recStatus(r), replied: !!rrReplyOf(r) })),
+      resolve_threads: rereview.filter((r) => r.t.tid && recStatus(r) === 'yes' && !r.t.resolved).map((r) => r.t.tid),
       reactions: Object.entries(state.reactions).flatMap(([id, list]) => list.map((content) => ({ comment_id: +id, content }))) };
     data.markdown = toMarkdown(data);
     return data;
@@ -2354,7 +2374,7 @@
       const r = await post('/api/submit', data);
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
-      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {}; state.rrDismissed = {};
+      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {}; state.rrDismissed = {}; state.rrNotes = {};
       save();
       mountBody();
       files.forEach(renderFile);

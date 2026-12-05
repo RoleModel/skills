@@ -84,13 +84,12 @@ if (opt('--pr')) {
     const me = run('gh', ['api', 'user', '--jq', '.login']).trim();
     // GitHub won't let you approve or request changes on your own PR; the submit page needs to know.
     pr.viewer = me;
+    // One JSON object per line; the summary (body) can span lines, so not TSV.
     const mine = run('gh', ['api', '--paginate', `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}/reviews`, '--jq',
-      `.[] | select(.user.login == "${me}" and .submitted_at != null) | [.commit_id, .submitted_at, .state] | @tsv`])
-      .trim().split('\n').filter(Boolean);
-    if (mine.length) {
-      const [sha, at, state] = mine[mine.length - 1].split('\t');
-      lastReview = { sha, at, state };
-    }
+      `.[] | select(.user.login == "${me}" and .submitted_at != null) | {sha: .commit_id, at: .submitted_at, state: .state, body: .body, url: .html_url}`])
+      .trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    // The last one, with its summary: on a re-review, points raised there need answering as much as threads do.
+    if (mine.length) lastReview = mine[mine.length - 1];
   } catch (e) { console.error(`re-review: could not read your past reviews (${(e.stderr || e.message).toString().trim()})`); }
   // CI at the PR head: a reviewer should know the build is red before reading the code. gh exits 8
   // while checks are pending, with the JSON still on stdout.
@@ -318,7 +317,9 @@ if (groupsPath) {
     recommendations: recommendations.map(({ comments, ...r }) => Object.assign(r, { comments: comments.length })),
     overview: g.overview || null,
     // Re-review: one entry per earlier thread, saying how the new work answers it.
-    rereview: (g.rereview || []).map((e) => ({ thread: e.thread, title: e.title || '', status: e.status || 'open',
+    // An entry answers a thread (`thread`) or a point from your last review's summary (`summary`, the quoted text).
+    rereview: (g.rereview || []).map((e) => ({ thread: e.thread || null, summary: e.summary || null, path: e.path || null, line: e.line || null,
+      title: e.title || '', status: e.status || 'open',
       how: e.how || '', still: e.still || '', reply: e.reply || '', visuals: e.visuals || [] })),
   };
 }
@@ -548,8 +549,10 @@ if (groupsPath) {
   const threadIds = new Set(threads.map((t) => t.id));
   guide.rereview.forEach((e, i) => {
     const at = `rereview: ${e.title ? `"${e.title}"` : i + 1}`;
-    if (!e.thread) { console.error(`${at} names no thread`); bad++; }
-    else if (!threadIds.has(e.thread)) { console.error(`${at} names thread ${e.thread}, which is not on this PR`); bad++; }
+    if (!e.thread && !e.summary) { console.error(`${at} names no thread and quotes no "summary" point`); bad++; }
+    else if (e.thread && e.summary) { console.error(`${at} has both "thread" and "summary"; use one`); bad++; }
+    else if (e.thread && !threadIds.has(e.thread)) { console.error(`${at} names thread ${e.thread}, which is not on this PR`); bad++; }
+    if (e.summary && !e.title) console.error(`${at} quotes a summary point but has no "title"`);
     if (!['addressed', 'partly', 'open', 'declined'].includes(e.status)) { console.error(`${at} has unknown status "${e.status}" (addressed, partly, open or declined)`); bad++; }
     if (e.status !== 'addressed' && !e.still) console.error(`${at} is ${e.status} but says nothing in "still"`);
     e.visuals.forEach((d, j) => { for (const p of DIAG.problems(d, `${at} visual ${j + 1}`, dctx)) { console.error(p); bad++; } });
@@ -591,6 +594,13 @@ if (pr && !has('--no-threads')) {
     const missing = mine.filter((t) => !covered.has(t.id));
     console.error(`rereview: ${mine.length - missing.length}/${mine.length} of your earlier threads covered` +
       (missing.length ? `; add ${missing.map((t) => t.id).join(', ')} to "rereview"` : ''));
+    // The summary is free text, so the agent judges its points; this says where it is and how many are answered.
+    const body = (lastReview.body || '').trim(), points = ((guide && guide.rereview) || []).filter((e) => e.summary).length;
+    if (body) {
+      const file = out.replace(/\.html$/, '') + '.last-review.md';
+      fs.writeFileSync(file, body + '\n');
+      console.error(`last-review: your last review's summary is ${body.length} chars (${file}); ${points} point(s) from it answered in "rereview"`);
+    } else console.error('last-review: your last review had no summary');
   }
   const here = threads.filter((t) => byName.has(t.path));
   const open = here.filter((t) => !t.resolved).length;
