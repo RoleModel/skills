@@ -59,9 +59,14 @@
   const load = (k, d) => { try { return JSON.parse(store.get(k) || 'null') || d; } catch (e) { return d; } };
   let viewed = load(KEY, {});
   const saveViewed = () => store.set(KEY, JSON.stringify(viewed));
-  const state = Object.assign({ comments: [], dismissed: [], body: '', bodyAttachments: [], event: META.event || 'COMMENT', submitted: null, checks: {}, recs: {}, autoYes: {} },
+  const state = Object.assign({ comments: [], dismissed: [], body: '', bodyAttachments: [], event: META.event || 'COMMENT', submitted: null, checks: {}, recs: {}, autoYes: {}, reactions: {} },
     load(KEY + ':review', {}));
   state.autoYes = state.autoYes || {};
+  state.reactions = state.reactions || {};
+  state.recNotes = state.recNotes || {};
+  state.groupNotes = state.groupNotes || {};
+  state.rrDismissed = state.rrDismissed || {};
+  state.rrNotes = state.rrNotes || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -106,9 +111,11 @@
   // they only sit inline when this page shows the head; otherwise they're
   // listed at the top of their file.
   const threadsInline = !PR || META.commitId === PR.headSha;
-  const threads = readJSON('threads-src', []).filter((t) => byName.has(t.path))
-    .map((t) => Object.assign({}, t, { tid: t.id, anchor: threadsInline && t.line != null }));
-  const threadById = new Map(threads.map((t) => [t.tid, t]));
+  // Every thread is known by id (a re-review can answer one on a file this page leaves out); only
+  // those on files in this diff are drawn with the code.
+  const allThreads = readJSON('threads-src', []).map((t) => Object.assign({}, t, { tid: t.id, anchor: threadsInline && t.line != null }));
+  const threads = allThreads.filter((t) => byName.has(t.path));
+  const threadById = new Map(allThreads.map((t) => [t.tid, t]));
 
   const sideOf = (r) => (r.t === 'd' ? 'LEFT' : 'RIGHT');
   const lineOf = (r) => (r.t === 'd' ? r.n1 : r.n2);
@@ -440,8 +447,13 @@
   })).sort((a, b) => SEV_RANK(a) - SEV_RANK(b)).concat(suggestions.filter((s) => !s.rec).map((s) => ({ rid: 'r' + s.sid, title: headline(s.body), why: '', group: groupOf(s.path), sids: [s.sid] })));
   const accepted = (sid) => state.comments.some((c) => c.sid === sid);
   function recStatus(r) {
+    // A re-review card is your verdict on the earlier comment, not whether you wrote back.
+    if (r.rr) return state.recs[r.rid] || 'open';
     if (!r.sids.length) return state.recs[r.rid] || 'open';
     const yes = r.sids.filter(accepted).length, no = r.sids.filter((sid) => !accepted(sid) && state.dismissed.includes(sid)).length;
+    // A note is part of the review too: with every comment dismissed, the note alone still adds it.
+    const note = !!(state.recNotes[r.rid] || '').trim();
+    if (note) return yes === r.sids.length || no === r.sids.length ? 'yes' : 'mixed';
     return yes === r.sids.length ? 'yes' : no === r.sids.length ? 'no' : yes || no ? 'mixed' : 'open';
   }
   const recsDecided = () => recs.filter((r) => recStatus(r) !== 'open').length;
@@ -452,6 +464,8 @@
     if (editing && editing.sid && r.sids.includes(editing.sid)) { flash('Finish or cancel the open comment first.'); return; }
     const undo = recStatus(r) === how;
     if (!r.sids.length) { if (undo) delete state.recs[r.rid]; else state.recs[r.rid] = how; }
+    // Ignore leaves nothing of it in the review, the note included.
+    else if (how === 'no' && !undo) delete state.recNotes[r.rid];
     suggestions.filter((s) => r.sids.includes(s.sid)).forEach((s) => {
       const mine = (c) => c.sid === s.sid;
       state.dismissed = state.dismissed.filter((x) => x !== s.sid);
@@ -467,11 +481,28 @@
   // The kind decides whether a recommendation has a proposal at all (a question doesn't).
   const shownProposal = (r) => (!r.kind || !REC_PARTS[r.kind] || REC_PARTS[r.kind].includes('proposal') ? r.proposal : '') || '';
   // refs maps a recommendation's id to the numbers of its diagrams in the diagrams comment, when they are posted.
+  // What a recommendation says in the summary: the reviewer's note, which starts as the question
+  // (for a question) or the proposal, and can be rewritten. A recommendation with comments has a
+  // note only when the reviewer writes one; its comments already say it on the lines.
+  const defaultNote = (r) => oneLine(r.body || (r.kind === 'question' ? r.problem : shownProposal(r)) || r.why || '');
+  const noteOf = (r) => (state.recNotes[r.rid] != null ? state.recNotes[r.rid] : r.sids.length ? '' : defaultNote(r));
+  const inSummary = (r) => !r.rr && (r.sids.length ? !!noteOf(r).trim() : recStatus(r) === 'yes');
+  // Grouped by the code group they belong to, in reading order, each under its title.
+  // The reviewer's own notes on a group come first under it, then its recommendations.
+  const groupNotesOf = (t) => (state.groupNotes[t || ''] || []).map((x) => x.trim()).filter(Boolean);
   const recsMd = (refs = {}) => {
-    const list = recs.filter((r) => !r.sids.length && recStatus(r) === 'yes');
-    return list.length ? '**Recommendations**\n\n' + list.map((r) => '- ' + oneLine(r.body || r.title + (shownProposal(r) || r.why ? ': ' + (shownProposal(r) || r.why) : '')) +
+    const list = recs.filter(inSummary);
+    const order = [null].concat(sections.map((g) => g.title));
+    const by = order.map((t) => [t, list.filter((r) => r.group === t), groupNotesOf(t)]).filter(([, l, n]) => l.length || n.length);
+    if (!by.length) return '';
+    const line = (r) => '- **' + oneLine(r.title) + '**' + (noteOf(r).trim() ? ': ' + oneLine(noteOf(r)) : '') +
       (r.principle && r.principle.name ? ' _(' + oneLine(r.principle.name) + (r.principle.title ? ', ' + r.principle.title : '') + ')_' : '') +
-      (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '')).join('\n') : '';
+      (refs[r.rid] ? ' ' + seeDiagrams(refs[r.rid]) : '');
+    // One list per group under its title: the reviewer's own notes first, then the recommendations.
+    return '## Recommendations\n\n' + by.map(([t, l, n]) => '### ' + (t || 'Across the change') + '\n\n' +
+      // Notes are the reviewer's own Markdown (quotes, lists, code), so each stays a block of its own,
+      // with a rule only between one note and the next; the recommendations follow without one.
+      [n.join('\n\n---\n\n'), l.map(line).join('\n')].filter(Boolean).join('\n\n')).join('\n\n');
   };
 
   // Feature checks: behaviour the agent thinks is worth confirming. The reviewer marks each one
@@ -483,10 +514,17 @@
   const concernsMd = () => {
     const list = concerns();
     if (!list.length) return '';
-    return '**Feature concerns**\n\n' + list.map((c) => '- ' + c.text.replace(/\s*\n\s*/g, ' ') +
+    return '## Feature concerns\n\n' + list.map((c) => '- ' + c.text.replace(/\s*\n\s*/g, ' ') +
       (checkOf(c).note && checkOf(c).note.trim() ? ': ' + checkOf(c).note.trim().replace(/\s*\n\s*/g, ' ') : '')).join('\n');
   };
-  const fullBody = (refs) => [state.body.trim(), recsMd(refs), concernsMd()].filter(Boolean).join('\n\n');
+  // Points from your last summary, each with your verdict and reply, since there is no thread for them.
+  const earlierMd = () => {
+    const list = rereview.filter((r) => r.t.summary && (recStatus(r) !== 'open' || rrReplyOf(r)));
+    if (!list.length) return '';
+    return '## From my last review\n\n' + list.map((r) => '> ' + oneLine(r.t.comments[0].body) + '\n\n' +
+      '**' + ({ yes: 'Resolved', no: 'Still open' }[recStatus(r)] || 'Noted') + '.**' + (rrReplyOf(r) ? ' ' + rrReplyOf(r).body.trim() : '')).join('\n\n---\n\n');
+  };
+  const fullBody = (refs) => [state.body.trim(), earlierMd(), recsMd(refs), concernsMd()].filter(Boolean).join('\n\n');
   // Diagrams can sit in the overview, in a reading-guide group (shown under its header in the code step), or both.
   // A group's own visuals are diagrams pinned to it, so they show on its gist and above its code.
   const diagrams = ((OV && OV.diagrams) || []).concat((GUIDE.groups || []).flatMap((g) => (g.title ? g.visuals || [] : []).map((d) => Object.assign({ group: g.title }, d))));
@@ -916,7 +954,7 @@
       '<div class="efoot"><span class="hint">Markdown &middot; paste or drop files' +
       (opts.inline ? '' : ' &middot; &#8984;&#8629; to save &middot; Esc to cancel') + '</span>' +
       (opts.inline ? '' : '<button type="button" data-ed="cancel">Cancel</button><button type="button" data-ed="save" class="primary">' +
-        (draft.id ? 'Update comment' : draft.subject === 'reply' ? 'Add reply to review' : 'Add to review') + '</button>') + '</div>';
+        (opts.saveLabel || (draft.id ? 'Update comment' : draft.subject === 'reply' ? 'Add reply to review' : 'Add to review')) + '</button>') + '</div>';
     const ta = wrap.querySelector('textarea'), pv = wrap.querySelector('.epreview'), hint = wrap.querySelector('.hint');
     const hintText = hint.innerHTML;
     const atts = wrap.querySelector('.eatts'), picker = wrap.querySelector('input[type=file]');
@@ -924,6 +962,7 @@
     wrap.suggestable = () => !!(opts.suggest && opts.suggest());
     if (!opts.suggest) wrap.querySelector('[data-tool="suggest"]').remove();
     else wrap.querySelector('[data-tool="suggest"]').disabled = !wrap.suggestable();
+    if (opts.noAttach) wrap.querySelector('[data-tool="attach"]').remove();
     const changed = () => { draft.body = ta.value; if (opts.onInput) opts.onInput(); };
     ta.addEventListener('input', changed);
     const tell = (msg, err) => {
@@ -1095,7 +1134,7 @@
   function departuresHtml(sh) {
     const list = (sh.departures || []).map((d) => (typeof d === 'string' ? { text: d } : d));
     if (!list.length) return '';
-    return '<div class="ovwarn"><b>Departures from the architecture</b><ul>' + list.map((d) => '<li><span class="md">' + mdHtml(d.text) + '</span>' +
+    return '<div class="ovwarn"><b>Departures</b><ul>' + list.map((d) => '<li><span class="md">' + mdHtml(d.text) + '</span>' +
       (d.path ? ' ' + fileLink(d.path, '<code>' + esc(d.path) + (d.line ? ':' + d.line : '') + '</code>') : '') + '</li>').join('') + '</ul></div>';
   }
   // Checks can sit with a step of the feature overview (by `id`), next to the part of the flow they
@@ -1105,23 +1144,35 @@
   const placed = new Set(cxSteps.flatMap((st) => st.checks || []));
   const looseChecks = checks.filter((c) => !(c.id && placed.has(c.id)));
   const DESC = readJSON('desc-src', null);
-  function checksHtml(list) {
-    return list.map((c) => {
-      const k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
-      return '<div class="chk ' + (k.s || '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
+  // A flagged check is a callout: a potential concern the agent found. Older guides wrote kind
+  // "should" for a gap; it reads as a concern.
+  const flagOf = (c) => (c.flag === 'concern' || c.kind === 'should' ? 'concern' : null);
+  const FLAG = {
+    concern: { label: 'Potential concern', icon: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 6 .1 0c.6 0 1 .5 1 1l-.4 6h-1.4l-.4-6c0-.5.5-1 1.1-1zm0 9.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>' },
+  };
+  // A concern the reviewer raised: red, with a flag, apart from the agent's amber warning.
+  const RAISED_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M5 2h2v20H5zM8 3h11l-2.5 4.5L19 12H8z"/></svg>';
+  const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
+  function checksHtml(list, lettered) {
+    return list.map((c, i) => {
+      const fl = flagOf(c), k = checkOf(c), openable = !!(c.open && SERVER && SERVER.appUrl);
+      // Looks right clears a potential concern back to a plain check. Raising any check makes it a
+      // concern: the callout, a Concern badge, and the note box, which starts from the agent's note.
+      const raised = k.s === 'concern', potential = fl && !k.s, callout = raised || potential;
+      return '<div class="chk ' + (k.s || '') + (callout ? ' flag ' + (raised ? 'fl-raised' : 'fl-concern') : '') + (lettered ? ' lettered' : '') + '" data-k="' + esc(c.kid) + '"><div class="chkbtns">' +
         '<button type="button" data-chk="ok" class="' + (k.s === 'ok' ? 'on' : '') + '">Looks right</button>' +
-        '<button type="button" data-chk="concern" class="' + (k.s === 'concern' ? 'on' : '') + '">Concern</button>' +
-'</div>' +
-        (c.kind === 'should'
-          ? '<div class="chktext"><span class="ktag should" title="Behaviour the change should have but doesn\'t yet">Should</span>'
-          : '<div class="chktext"><span class="ktag does" title="Behaviour the change implements. Confirm it works and is wanted.">Does</span>') +
-        '<span class="md">' + mdHtml(c.text) + '</span></div>' +
+        '<button type="button" data-chk="concern" class="' + (raised ? 'on' : '') + '" title="Raise a concern about this behaviour">Raise</button>' +
+        '</div>' +
+        '<div class="chktext">' + (lettered ? '<span class="chkltr">' + letter(i) + '</span>' : '') + '<span class="md">' + mdHtml(c.text) + '</span></div>' +
         (c.how ? '<div class="chkhow md"><b>How to check:</b> ' + mdHtml(c.how) + '</div>' : '') +
         (openable ? '<div class="chkapp"><a href="#" class="chkopen" data-open="' + esc(c.open) + '" data-as="' + esc(c.as || '') +
           '" title="Open beside the checks"><span class="verb">Open </span>' + esc(c.open) + '</a>' +
           (c.as ? '<span class="chkas">as ' + esc(c.as) + '</span>' : '') + '</div>' : '') +
         (c.path ? '<div class="chkfile">' + fileLink(c.path, '<code>' + esc(c.path) + '</code>') + '</div>' : '') +
-        (k.s === 'concern' ? '<textarea class="chknote" placeholder="What is wrong? This goes into the review summary.">' + esc(k.note || '') + '</textarea>' : '') +
+        // The badge sits right over the concern it names, so that text is what stands out.
+        (callout ? '<div class="chkbadge">' + (raised ? RAISED_ICON + 'Concern' : FLAG.concern.icon + FLAG.concern.label) + '</div>' : '') +
+        (potential && c.note ? '<div class="chkflag md">' + mdHtml(c.note) + '</div>' : '') +
+        (raised ? '<textarea class="chknote" placeholder="What is wrong? This goes into the review summary.">' + esc(k.note || '') + '</textarea>' : '') +
         '</div>';
     }).join('');
   }
@@ -1140,11 +1191,11 @@
     const thumbs = media.map(([id, src]) => '<figure class="dmedia">' + (src.startsWith('data:video/')
       ? '<video src="' + esc(src) + '" controls muted loop playsinline preload="metadata"></video>'
       : '<img src="' + esc(src) + '" alt="Screenshot from the PR description" title="Click to enlarge">') + '</figure>').join('');
-    return '<section class="ovblock" id="ov-author"><h3>From the PR description' + (DESC && DESC.author ? ' <span class="ovct">by ' +
+    return '<section class="ovblock" id="ov-author"><h3>Description' + (DESC && DESC.author ? ' <span class="ovct">by ' +
         (DESC.url ? '<a href="' + esc(DESC.url) + '" target="_blank" rel="noopener">@' + esc(DESC.author) + '</a>' : '@' + esc(DESC.author)) + '</span>' : '') + '</h3>' +
       (au.summary ? '<div class="md">' + mdHtml(au.summary) + '</div>' : '') +
       ((au.points || []).length ? '<ul class="rgpoints">' + au.points.map((p) => '<li class="md">' + inlineMd(p) + '</li>').join('') + '</ul>' : '') +
-      (au.differs ? '<div class="ovwarn"><b>Where the code differs from the description</b><div class="md">' + mdHtml(au.differs) + '</div></div>' : '') +
+      (au.differs ? '<div class="ovwarn"><b>Differs from the description</b><div class="md">' + mdHtml(au.differs) + '</div></div>' : '') +
       (thumbs ? '<div class="ovthumbs">' + thumbs + '</div>' : '') +
       (DESC && DESC.body.trim() ? '<details class="ovmore"' + (au.summary ? '' : ' open') + '><summary>The full description</summary><div class="md ovdesc">' +
         MD.render(DESC.body, { attachments: DESC.images }) + '</div></details>' : '') + '</section>';
@@ -1187,22 +1238,22 @@
         (st.user ? '<div class="md cxuser">' + mdHtml(st.user) + '</div>' : '') +
         (links ? '<div class="cxlinks">' + links + '</div>' : '') + '</div></div></li>';
     };
-    return '<section class="ovblock" id="ov-connection"><h3>How it comes together</h3>' +
+    return '<section class="ovblock" id="ov-connection"><h3>Flow</h3>' +
       (CX.summary ? '<div class="md">' + mdHtml(CX.summary) + '</div>' : '') + '<div data-diags="connection"></div>' +
-      (CX.technical ? '<h4>How it works</h4><div class="md">' + mdHtml(CX.technical) + '</div>' : '') +
-      (cxSteps.length ? '<h4>Step by step</h4><ol class="cxsteps">' + cxSteps.map(step).join('') + '</ol>' : '') + '</section>';
+      (CX.technical ? '<h4>Technical</h4><div class="md">' + mdHtml(CX.technical) + '</div>' : '') +
+      (cxSteps.length ? '<h4>Steps</h4><ol class="cxsteps">' + cxSteps.map(step).join('') + '</ol>' : '') + '</section>';
   }
 
   // The first three steps each show one part of the overview: the story, the checks, the shape.
-  const stepHead = (eyebrow, title, note) => '<div class="ovhead"><div class="eyebrow">' + eyebrow + '</div><h2>' + title + '</h2>' +
-    (note ? '<p class="lede">' + note + '</p>' : '') + '</div>';
+  // A step's title is one word, like a page title; the content says the rest.
+  const stepHead = (title) => '<div class="ovhead"><h2>' + title + '</h2></div>';
   const stepFoot = (cur) => {
     const at = STEPS.findIndex((s) => s.id === cur), b = STEPS[at - 1], n = STEPS[at + 1];
     return '<div class="ovfoot">' + (b ? '<button type="button" class="quiet" data-across="-1">' + b.label + ' <kbd>k</kbd></button>' : '') +
       '<span class="sp"></span>' + (n ? '<button type="button" class="primary big" data-across="1">Next: ' + n.label + ' <kbd>j</kbd></button>' : '') + '</div>';
   };
   function checksByStep() {
-    const block = (title, list) => list.length ? '<section class="ovblock' + (title ? '' : ' untitled') + '">' + (title ? '<h3>' + title + '</h3>' : '') + checksHtml(list) + '</section>' : '';
+    const block = (title, list) => list.length ? '<section class="ovblock' + (title ? '' : ' untitled') + '">' + (title ? '<h3>' + title + '</h3>' : '') + checksHtml(list, true) + '</section>' : '';
     const stepBlock = (st, i) => {
       const list = (st.checks || []).map((id) => checks.find((c) => c.id === id)).filter(Boolean);
       if (!list.length) return '';
@@ -1210,29 +1261,29 @@
       return '<section class="ovblock chkstep"><h3><span class="cxn">' + (i + 1) + '</span>' + inlineMd(st.title) + '</h3>' +
         (st.user ? '<div class="md cxuser">' + mdHtml(st.user) + '</div>' : '') +
         (n ? '<details class="chkvis"><summary>' + (n === 1 ? 'The screen' : 'The ' + n + ' screens') + ' for this step</summary><div class="cxvis" data-cxvis="' + i + '"></div></details>' : '') +
-        checksHtml(list) + '</section>';
+        checksHtml(list, true) + '</section>';
     };
-    return block(placed.size ? 'The feature as a whole' : '', looseChecks) + cxSteps.map(stepBlock).join('');
+    return block(placed.size ? 'Overall' : '', looseChecks) + cxSteps.map(stepBlock).join('');
   }
   function renderOverview(step) {
     const fe = (OV && OV.feature) || {}, sh = (OV && OV.shape) || {};
     let h;
     if (step === 'story') {
-      h = stepHead('Understand', 'What this change is for', 'The author\'s account, then how the feature comes together. No code yet.') +
+      h = stepHead('Story') +
         ciHtml() + authorHtml() +
         (OV ? '' : '<div class="ovblock"><p class="svnote">No overview was written for this change. The agent adds one under <code>overview</code> in the reading guide.</p></div>') +
         (OV && (fe.summary || fe.behavior || diagramsIn('feature').length)
-          ? '<section class="ovblock" id="ov-feature"><h3>The feature</h3>' + (fe.summary ? '<div class="md">' + mdHtml(fe.summary) + '</div>' : '') +
-            (fe.behavior ? '<h4>Behaviour</h4><div class="md">' + mdHtml(fe.behavior) + '</div>' : '') + '<div data-diags="feature"></div></section>' : '') +
+          ? '<section class="ovblock" id="ov-feature"><h3>Feature</h3>' + (fe.summary ? '<div class="md">' + mdHtml(fe.summary) + '</div>' : '') +
+            (fe.behavior ? '<h4>Before and after</h4><div class="md">' + mdHtml(fe.behavior) + '</div>' : '') + '<div data-diags="feature"></div></section>' : '') +
         connectionHtml();
     } else if (step === 'checks') {
-      h = stepHead('Understand', 'Does it behave the way it should?', 'Confirm each check in the app or by reasoning. A concern and its note go into your review summary.') +
+      h = stepHead('Checks') +
         '<div class="chkct" id="ovchkct"></div>' + checksByStep();
     } else {
-      h = stepHead('Understand', 'How the code is shaped', 'What was added, changed and removed, and where the lines landed.') +
+      h = stepHead('Shape') +
         '<section class="ovblock" id="ov-shape">' + (sh.summary ? '<div class="md">' + mdHtml(sh.summary) + '</div>' : '') +
         '<div data-diags="shape"></div>' + shapeFactsHtml(sh) + departuresHtml(sh) + '</section>' +
-        '<section class="ovblock"><h3>Where the change lands</h3>' + (sh.codebase ? '<div class="md">' + mdHtml(sh.codebase) + '</div>' : '') + landsHtml() + '</section>';
+        '<section class="ovblock"><h3>Footprint</h3>' + (sh.codebase ? '<div class="md">' + mdHtml(sh.codebase) + '</div>' : '') + landsHtml() + '</section>';
     }
     ovv.innerHTML = '<div class="ovcol">' + h + stepFoot(step) + '</div>';
     ['feature', 'connection', 'shape'].forEach((sec) => {
@@ -1250,11 +1301,14 @@
   // A check can show in the overview and on a recommendation; both share its state.
   function onCheck(b, root) {
     const kid = b.closest('.chk').dataset.k, cur = state.checks[kid] || {};
-    state.checks[kid] = cur.s === b.dataset.chk ? {} : { s: b.dataset.chk, note: cur.note || '' };
+    const chk = checks.find((c) => c.kid === kid);
+    // Raising a flagged check starts its note from the agent's own wording.
+    state.checks[kid] = cur.s === b.dataset.chk ? {} : { s: b.dataset.chk, note: cur.note || (b.dataset.chk === 'concern' && chk && flagOf(chk) && chk.note) || '' };
     concernDecides(checks.find((c) => c.kid === kid), state.checks[kid].s === 'concern');
     save();
     // Redraw only this check: it may sit inside a step, next to a recording that is playing.
-    b.closest('.chk').outerHTML = checksHtml(checks.filter((c) => c.kid === kid));
+    const el = b.closest('.chk'), ltr = el.querySelector('.chkltr');
+    el.outerHTML = checksHtml(checks.filter((c) => c.kid === kid), !!ltr).replace(/(<span class="chkltr">)[^<]*/, '$1' + (ltr ? ltr.textContent : ''));
     if ($('ovchkct')) $('ovchkct').textContent = checksLabel() + ' checked';
     render();
     if (b.dataset.chk === 'concern' && state.checks[kid].s) {
@@ -1463,10 +1517,63 @@
     return p.text ? '<details class="recprin"><summary>' + label + '</summary><div class="md">' + mdHtml(p.text) + '</div></details>'
       : '<div class="recprin">' + label + '</div>';
   };
+  // A note for the summary. Without comments it is what Add posts, so it shows once added; with
+  // comments it is optional, folded until written.
+  function noteHtml(r, st) {
+    const t = noteOf(r).trim(), acts = (rm) => (rm ? '<button type="button" class="quiet" data-recnoterm="' + esc(r.rid) + '">Remove</button>' : '') +
+      '<button type="button" data-recnoteed="' + esc(r.rid) + '">Edit</button>';
+    if (isEditing('r', r.rid, 0)) return '<div class="recnotebox">' + noteSlot + '</div>';
+    // Without comments the note is what Add posts, so it shows once added; Ignore takes it out.
+    if (!r.sids.length) return st === 'yes' ? '<div class="recnotebox">' + noteCard('Note for the summary', t || '_Nothing yet_', acts(false)) + '</div>' : '';
+    // With comments it is optional: one quiet link until written.
+    if (!t) return '<div class="recnotebox"><button type="button" class="gnadd" data-recnoteed="' + esc(r.rid) + '">Add a note to the summary</button></div>';
+    return '<div class="recnotebox">' + noteCard('Note for the summary', t, acts(true)) + '</div>';
+  }
+  function openNoteEditor(kind, key, idx) {
+    if (noteEdit && noteEdit.dirty()) { flash('Finish or cancel the open note first.'); return; }
+    const prev = noteEdit;
+    const rec = kind === 'g' ? null : findRec(key), rrNow = kind === 'rr' ? rrReplyOf(rec) : null;
+    const cur = kind === 'g' ? (idx < 0 ? '' : state.groupNotes[key][idx]) : kind === 'rr' ? (rrNow ? rrNow.body : '') : noteOf(rec);
+    const draft = { body: cur || (kind === 'rr' ? rec.reply || '' : ''), attachments: [] };
+    const done = () => { const was = noteEdit; noteEdit = null; redrawNote(was); };
+    const el = makeEditor(draft, {
+      noAttach: true, placeholder: kind === 'g' ? 'A note on this group for your review summary' : kind === 'rr' ? 'Reply on the thread' : 'A note for your review summary',
+      saveLabel: kind === 'rr' ? (cur ? 'Update reply' : 'Add reply') : cur ? 'Update note' : 'Add note',
+      onSave: () => {
+        const body = draft.body.trim();
+        if (kind === 'g') {
+          const list = state.groupNotes[key] = state.groupNotes[key] || [];
+          if (idx < 0) { if (body) list.push(body); } else if (body) list[idx] = body; else list.splice(idx, 1);
+          if (!list.length) delete state.groupNotes[key];
+        } else if (kind === 'rr') { setRrReply(rec, body); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); }
+        else state.recNotes[key] = body;
+        save(); done();
+      },
+      onCancel: done,
+    });
+    el.querySelector('.eloc').textContent = kind === 'g' ? 'Note on ' + (key || 'Across the change') : kind === 'rr' ? (rec.t.summary ? 'Reply in your summary' : 'Reply on the thread') : 'Note for the summary';
+    const start = draft.body;
+    noteEdit = { kind, key, idx, el, dirty: () => draft.body.trim() !== String(start).trim() };
+    if (prev) redrawNote(prev);
+    redrawNote(noteEdit);
+    el.querySelector('textarea').focus();
+  }
+  function redrawNote(n) {
+    if (!n) return;
+    if (n.kind === 'g') { const box = rv.querySelector('.gnotes'); if (box) box.outerHTML = gnotesHtml(recGroups[pos.g]); }
+    else redrawRec(findRec(n.key));
+    mountNoteEditor();
+  }
+  function mountNoteEditor() {
+    const slot = noteEdit && rv.querySelector('.noteedit');
+    if (slot && !slot.contains(noteEdit.el)) slot.appendChild(noteEdit.el);
+  }
   function recHtml(r) {
     const st = recStatus(r), sugs = suggestions.filter((s) => r.sids.includes(s.sid)), n = sugs.length;
     const inReview = sugs.filter((s) => accepted(s.sid)).length;
+    const noted = n && !!(state.recNotes[r.rid] || '').trim();
     const what = !n ? { open: 'Add puts it in your summary', yes: 'In your summary', no: 'Ignored' }[st]
+      : noted ? (inReview ? inReview + ' of ' + plural(n, 'comment') + ' and your note' : 'Your note') + ' in your review'
       : { open: 'Add puts ' + plural(n, 'comment') + ' in your review', yes: plural(n, 'comment') + ' in your review', no: 'Ignored',
         mixed: inReview + ' of ' + plural(n, 'comment') + ' in your review' }[st];
     const parts = partsHtml(r), mine = (r.checks || []).map((id) => checks.find((c) => c.id === id)).filter(Boolean);
@@ -1487,20 +1594,98 @@
         '</summary>' + checksHtml(mine) + '</details>' : '') +
       // In the focused view the comments are the evidence, so they show open.
       (n ? '<div class="reccomments"><div class="cxlbl">' + (n === 1 ? 'The comment' : 'The ' + n + ' comments') + '</div>' + sugs.map(recCommentHtml).join('') + '</div>' : '') +
+      noteHtml(r, st) +
       '<div class="recdecide">' + (n ? goLink(sugs[0], 'Show in code', 'btn recgo') : '') + '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
       // A lit button reads as the decision made ("Added", "Ignored"); pressing it again takes it back.
       '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Ignored' : 'Ignore') + ' <kbd>i</kbd></button>' +
       '<button type="button" data-rec="yes" class="yes' + (st === 'yes' ? ' on' : '') + '">' + (st === 'yes' ? 'Added' : 'Add') + ' <kbd>a</kbd></button></div></article>';
   }
 
+  function setRrReply(r, body) {
+    if (r.t.summary) { if (body.trim()) state.rrNotes[r.rid] = body; else delete state.rrNotes[r.rid]; save(); return; }
+    const c = rrReplyOf(r);
+    if (!body.trim()) state.comments = state.comments.filter((x) => x !== c);
+    else if (c) c.body = body;
+    else state.comments.push({ id: uid('c'), subject: 'reply', thread_id: r.t.tid, path: r.t.path, body, attachments: [], rr: r.rid });
+    save();
+  }
+  // Where the thread sits, as a link into the code view at that line; under how it was addressed,
+  // so the reviewer can go and check the answer.
+  const rrCodeLink = (t, rid) => !t.path ? '' : byName.has(t.path)
+    ? '<a class="rrcode" href="#f' + byName.get(t.path).i + '" data-rrgo="' + esc(rid) + '"><code>' + esc(t.path.split('/').pop()) + '</code> ' + esc(locLabel(t)) + '</a>'
+    : '<span class="rrcode svnote">' + esc(t.path) + ' is not in this diff</span>';
+  function rrHtml(r) {
+    const t = r.t, first = t.comments[0], later = t.comments.slice(1), st = recStatus(r), reply = rrReplyOf(r);
+    const post = (c) => {
+      const mine = state.reactions[c.id] || [];
+      const react = PR && c.author !== PR.viewer ? '<div class="rrreact">' + REACTIONS.map(([k, e]) => '<button type="button" class="' + (mine.includes(k) ? 'on' : '') +
+        '" data-react="' + esc(k) + '" data-cid="' + c.id + '" title="React ' + esc(k) + '">' + e + '</button>').join('') + '</div>' : '';
+      return '<div class="tcm"><div class="tmeta"><b>' + esc(c.author) + '</b> &middot; ' + esc(when(c.at)) +
+        (c.url ? ' &middot; <a href="' + esc(c.url) + '" target="_blank" rel="noopener">on GitHub</a>' : '') + '</div><div class="md">' + mdHtml(c.body || '') + '</div>' + react + '</div>';
+    };
+    const parts = [['how', 'How it was addressed'], ['still', 'What is still open']].filter(([k]) => r[k] && String(r[k]).trim());
+    const sum = !!t.summary, where = sum ? 'your summary' : 'the thread';
+    const what = { open: 'Is your comment settled?', yes: sum ? 'Marked resolved in your summary' : 'The thread is resolved on GitHub when you submit',
+      no: reply ? 'Stays open; your reply says what is left' : 'Stays open. Reply to say what is left' }[st] || '';
+    return '<article class="rec rr ' + st + '" data-rid="' + esc(r.rid) + '"><div class="rectop"><div class="recmeta">' +
+      '<span class="rrtag ' + esc(r.status || 'open') + '">' + esc(RR_STATUS[r.status] || RR_STATUS.open) + '</span>' +
+      (sum ? '<span class="stag">From your last summary</span>' : '') +
+      (t.resolved ? '<span class="stag">Resolved on GitHub</span>' : '') + (t.outdated ? '<span class="stag">Outdated</span>' : '') + '</div>' +
+      '<h3 class="rectitle">' + inlineMd(r.title) + '</h3></div>' +
+      '<div class="rrorig"><div class="cxlbl">' + (sum ? 'From your last review\'s summary' : PR && first.author === PR.viewer ? 'Your comment' : esc(first.author) + '\'s comment') + '</div><div class="md">' + mdHtml(first.body || '') + '</div></div>' +
+      // Before and after, when a picture shows what changed faster than the words.
+      ((r.visuals || []).length ? '<div class="recvis" data-recvis="' + esc(r.rid) + '"></div>' : '') +
+      (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd>' +
+        (k === 'how' ? rrCodeLink(t, r.rid) : '') + '</div>').join('') + '</dl>' : rrCodeLink(t, r.rid)) +
+      (later.length ? '<div class="rrposts"><div class="cxlbl">On the thread since</div>' + later.map(post).join('') + '</div>' : '') +
+      // A suggested reply shows ready to send, like a suggested comment: Reply posts it as is, Edit
+      // opens the editor on it, Dismiss sets it aside. Once written it is a card with Edit and Remove.
+      '<div class="rrreply">' + (isEditing('rr', r.rid, 0) ? noteSlot
+        : reply ? noteCard(sum ? 'Reply in your summary' : 'Reply on the thread', reply.body, '<button type="button" class="quiet" data-rrrm="' + esc(r.rid) + '">Remove</button>' +
+          '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button>').replace('In your summary', 'In your review')
+        : r.reply && !state.rrDismissed[r.rid] ? noteCard('Suggested reply', r.reply, '<button type="button" class="quiet" data-rrdis="' + esc(r.rid) + '">Dismiss</button>' +
+          '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button><button type="button" class="primary" data-rrsend="' + esc(r.rid) + '">Reply</button>')
+          .replace('<span class="reccst yes">In your summary</span>', '<span class="reccst">Not sent unless you reply</span>')
+        // Dismissed, it stays where it was, greyed like a dismissed comment, with Restore.
+        : r.reply ? noteCard('Suggested reply', r.reply, '<button type="button" data-rrrestore="' + esc(r.rid) + '">Restore</button>')
+          .replace('<span class="reccst yes">In your summary</span>', '<span class="reccst">Dismissed</span>').replace('class="recc notecard"', 'class="recc notecard no"')
+        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">Reply in ' + where + '</button>') + '</div>' +
+      '<div class="recdecide">' + (first.url ? '<a class="btn recgo" href="' + esc(first.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : '') +
+      '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
+      // A lit button reads as the state (Open, Resolved); unlit, as the action (Keep open, Resolve).
+      '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Open' : 'Keep open') + ' <kbd>i</kbd></button>' +
+      '<button type="button" data-rec="yes" class="yes' + (st === 'yes' ? ' on' : '') + '">' + (st === 'yes' ? 'Resolved' : 'Resolve') + ' <kbd>a</kbd></button></div></article>';
+  }
+
   // The flow: one group at a time, its gist first, then each of its recommendations. Recommendations
   // that belong to no group come first, as "Across the change". The sidebar outline keeps the whole
   // review in sight, and any item in it is one click away.
   const general = recs.filter((r) => r.group == null);
+  // Re-review: each comment from your last review, how the new work answers it, and what you say back.
+  // A reply rides on the thread; reactions go on the comments others added since.
+  const RR_STATUS = { addressed: 'Addressed', partly: 'Partly addressed', open: 'Not addressed', declined: 'Author disagreed' };
+  const REACTIONS = [['+1', '👍'], ['-1', '👎'], ['laugh', '😄'], ['hooray', '🎉'], ['confused', '😕'], ['heart', '❤️'], ['rocket', '🚀'], ['eyes', '👀']];
+  // A point from your last review's summary stands in for a thread: the quoted text is the comment,
+  // and the reply and verdict go into this review's summary, since there is no thread to post on.
+  const LAST = META.lastReview || {};
+  const summaryThread = (e, i) => ({ tid: null, summary: true, path: e.path, line: e.line, side: 'RIGHT', anchor: true, resolved: false, outdated: false,
+    comments: [{ id: 'sum' + i, author: PR ? PR.viewer : '', body: e.summary, at: LAST.at, url: LAST.url }] });
+  const rereview = (GUIDE.rereview || []).map((e, i) => Object.assign({}, e, e.summary
+    ? { rid: 'rr:s' + i, rr: true, sids: [], t: summaryThread(e, i) }
+    : { rid: 'rr:' + e.thread, rr: true, sids: [], t: threadById.get(e.thread) }))
+    .filter((e) => e.t).map((e) => Object.assign(e, { title: e.title || headline(e.t.comments[0].body) }));
+  const rrReplyOf = (r) => r.t.summary ? (state.rrNotes[r.rid] ? { body: state.rrNotes[r.rid] } : null)
+    : state.comments.find((c) => c.subject === 'reply' && c.thread_id === r.t.tid && c.rr === r.rid);
+  const findRec = (rid) => recs.find((x) => x.rid === rid) || rereview.find((x) => x.rid === rid);
+  const rrDone = () => rereview.filter((r) => recStatus(r) === 'yes').length;
+  const rrTitle = () => 'Re-review · ' + rrDone() + ' of ' + rereview.length + ' resolved';
   const recGroups = (general.length ? [{ key: 'gen', title: 'Across the change', why: '', summary: '', points: [], files: [], recs: general, diags: [], gi: -1 }] : [])
     .concat(sections.map((g, gi) => ({ key: 'g' + gi, title: g.title || 'All files', why: g.why, summary: g.summary, points: g.points, files: g.files,
       recs: groupRecs(g), diags: g.title ? diagrams.filter((d) => d.group === g.title) : [], gi, sec: g })));
-  recGroups[0].diags = diagramsIn('recs').concat(recGroups[0].diags);
+  if (recGroups.length) recGroups[0].diags = diagramsIn('recs').concat(recGroups[0].diags);
+  // Above "Across the change": the earlier comments come first on a re-review.
+  if (rereview.length) recGroups.unshift({ key: 'rr', get title() { return rrTitle(); }, why: '', summary: '', points: [],
+    files: [], recs: rereview, diags: [], gi: -2 });
   const hasGist = (G) => !!(G.why || G.summary || G.points.length || G.diags.length || G.files.length);
   const itemsOf = (G) => (hasGist(G) ? ['gist'] : []).concat(G.recs);
   const POS_KEY = KEY + ':recpos';
@@ -1561,12 +1746,35 @@
   const fileChips = (list) => list.map((f) => '<a class="rfile ' + f.status + (f.cb.checked ? ' viewed' : '') + (f.auto ? ' auto' : '') + '" href="#f' + f.i +
     '" title="' + esc(f.name + (f.auto ? ' — auto-reviewed: ' + (f.auto.summary || '') : '')) + '">' + esc(f.name.split('/').pop()) +
     ' <span class="add">+' + f.add + '</span><span class="del">-' + f.del + '</span></a>').join('');
+  // Notes on the group as a whole: tucked behind one quiet link until the reviewer writes one.
+  // Each goes into the summary under the group's title.
+  const gKey = (G) => (G.sec && G.sec.title) || '';
+  // A note reads like a posted comment: a card with what it is on, its text, and Edit and Remove.
+  // Edit opens the same editor as a comment, so a change is a draft until Update, and Cancel goes
+  // back to what was there. One note is edited at a time.
+  let noteEdit = null; // { kind: 'g' | 'r', key, idx (-1 for a new group note), el }
+  const isEditing = (kind, key, idx) => !!noteEdit && noteEdit.kind === kind && noteEdit.key === key && noteEdit.idx === idx;
+  const noteCard = (head, body, acts) => '<div class="recc notecard"><div class="svfile">' + head + '</div>' +
+    '<div class="md">' + mdHtml(body) + '</div><div class="reccfoot"><span class="reccst yes">In your summary</span><span class="sp"></span>' + acts + '</div></div>';
+  const noteSlot = '<div class="noteedit"></div>';
+  function gnotesHtml(G) {
+    const k = gKey(G), list = state.groupNotes[k] || [], name = esc(k || 'Across the change');
+    return '<div class="gnotes" data-gkey="' + esc(k) + '">' +
+      list.map((t, i) => isEditing('g', k, i) ? noteSlot : noteCard('Note on ' + name, t,
+        '<button type="button" class="quiet" data-gnrm="' + i + '">Remove</button><button type="button" data-gned="' + i + '">Edit</button>')).join('') +
+      (isEditing('g', k, -1) ? noteSlot : '<button type="button" class="gnadd" data-gnadd>' + (list.length ? 'Add another note' : 'Add a note on this group') + '</button>') + '</div>';
+  }
   function gistHtml(G) {
     return '<article class="gist">' + (G.why ? '<p class="lede">' + esc(G.why) + '</p>' : '') +
       (G.summary ? '<div class="md">' + mdHtml(G.summary) + '</div>' : '') +
       (G.points.length ? '<ul class="rgpoints">' + G.points.map((p) => '<li class="md">' + inlineMd(p) + '</li>').join('') + '</ul>' : '') +
       '<div data-gvis></div>' +
-      (G.files.length ? '<details class="gfiles"><summary>' + plural(G.files.length, 'file') + '</summary><div class="rgfiles">' + fileChips(G.files) + '</div></details>' : '') +
+      // The recommended reading: each file opens its diff right here, without leaving the flow.
+      (G.files.length ? '<details class="gfiles"><summary>Read the code &middot; ' + plural(G.files.length, 'file') + '</summary><div class="gembeds">' +
+        G.files.map((f) => '<details class="gembed" data-fi="' + f.i + '"><summary><span class="rfile ' + f.status + (f.cb.checked ? ' viewed' : '') + (f.auto ? ' auto' : '') + '">' +
+          esc(f.name) + ' <span class="add">+' + f.add + '</span><span class="del">-' + f.del + '</span></span>' +
+          (f.auto ? ' <span class="svnote">auto-reviewed</span>' : '') + '</summary><div class="gembody"></div></details>').join('') + '</div></details>' : '') +
+      gnotesHtml(G) +
       '<p class="gnext">' + (G.recs.length ? plural(G.recs.length, 'recommendation') + ' to decide next.' : 'Nothing to decide in this group.') + '</p></article>';
   }
   function pillsHtml() {
@@ -1579,26 +1787,36 @@
     clampPos();
     const G = recGroups[pos.g], items = itemsOf(G), it = items[pos.i];
     const titled = sections.filter((x) => x.title).length;
-    const eyebrow = G.key === 'gen' ? 'Before the groups' : G.sec.title ? 'Group ' + (G.gi + 1) + ' of ' + titled : 'The change';
+    const eyebrow = G.key === 'rr' ? 'Since your last review' : G.key === 'gen' ? 'Before the groups' : G.sec.title ? 'Group ' + (G.gi + 1) + ' of ' + titled : 'The change';
     const nx = items[pos.i + 1], ng = recGroups[pos.g + 1];
     const upNext = nx ? (nx === 'gist' ? 'Summary' : inlineMd(nx.title)) : ng ? 'Next group: ' + esc(ng.title) : 'Submit your review';
     // Back and Next sit in the header row with the pills, so they stay put however tall the card is.
     // Add and Ignore already move on, so on a recommendation the flow buttons step back to quiet links;
     // only the gist, which has nothing to decide, keeps Next as its main action.
-    const onRec = it && it !== 'gist';
+    const onRec = it && it !== 'gist' && recStatus(it) === 'open';
     const groupCode = G.sec && G.sec.title ? '<a class="btn fcode" href="#g' + G.gi + '">Read this group\'s code</a>' : '';
     rv.innerHTML = '<div class="fhero"><div class="ftitle"><div><div class="eyebrow">' + esc(eyebrow) + '</div><h2>' + esc(G.title) + '</h2></div>' + groupCode + '</div>' +
       '<div class="fbar"><div class="pills">' + pillsHtml() + '</div>' +
       '<div class="fnav' + (onRec ? ' quiet' : '') + '"><span class="fnext">Up next: <b>' + upNext + '</b></span>' +
       '<button type="button" data-flow="-1"' + (pos.g === 0 && pos.i === 0 && STEPS[0].id === 'recs' ? ' disabled' : '') + '>Back <kbd>k</kbd></button>' +
       '<button type="button"' + (onRec ? '' : ' class="primary"') + ' data-flow="1">' + (onRec ? 'Skip' : 'Next') + ' <kbd>j</kbd></button></div></div></div>' +
-      '<div class="fstage">' + (it === 'gist' ? gistHtml(G) : it ? recHtml(it) : '') + '</div>';
+      '<div class="fstage">' + (it === 'gist' ? gistHtml(G) : it ? (it.rr ? rrHtml(it) : recHtml(it)) : '') + '</div>';
     const gv = rv.querySelector('[data-gvis]');
     if (gv) { if (G.diags.length) gv.replaceWith(figures(G.diags)); else gv.remove(); }
     mountRecVisuals(rv);
     mountRecEditor();
+    mountNoteEditor();
   }
-  const outlineOf = (G) => (G.key === 'gen' ? genNav : G.sec && G.sec.title ? G.sec.navEl : null);
+  // Skip while the item in view is undecided; once it is added or ignored, Next.
+  function syncFlowNext() {
+    const it = curItem(), nb = rv.querySelector('[data-flow="1"]'), fn = rv.querySelector('.fnav');
+    if (!nb || !fn) return;
+    const open = it && it !== 'gist' && recStatus(it) === 'open';
+    nb.classList.toggle('primary', !open);
+    fn.classList.toggle('quiet', !!open);
+    nb.innerHTML = (open ? 'Skip' : 'Next') + ' <kbd>j</kbd>';
+  }
+  const outlineOf = (G) => (G.key === 'rr' ? rrNav : G.key === 'gen' ? genNav : G.sec && G.sec.title ? G.sec.navEl : null);
   function refreshOutline() {
     recGroups.forEach((G, g) => {
       const og = outlineOf(G);
@@ -1607,12 +1825,24 @@
         (g === pos.g && i === pos.i ? ' on' : '') + '" data-goto="' + g + ':' + i + '"><i></i><span>' + inlineMd(x.title) + '</span></a>').join('');
       og.classList.toggle('cur', g === pos.g);
     });
+    // The re-review count follows your verdicts.
+    if (rrNav) rrNav.querySelector('.gct').textContent = rrDone() + '/' + rereview.length;
+    const h = rv.querySelector('.ftitle h2');
+    if (h && recGroups[pos.g] && recGroups[pos.g].key === 'rr') h.textContent = rrTitle();
   }
   // The recommendations that belong to no group get their own section at the top of the outline.
   const genNav = general.length ? (() => {
     const og = document.createElement('details');
     og.className = 'og gen recsonly'; og.open = true;
     og.innerHTML = '<summary class="ghead"><h2><a href="#recs">Across the change</a><span class="gct"></span></h2></summary><div class="orecs"></div>';
+    nav.prepend(og);
+    return og;
+  })() : null;
+  // The re-review sits above it, as it does in the flow.
+  const rrNav = rereview.length ? (() => {
+    const og = document.createElement('details');
+    og.className = 'og gen recsonly'; og.open = true;
+    og.innerHTML = '<summary class="ghead"><h2><a href="#recs">Re-review</a><span class="gct">' + rrDone() + '/' + rereview.length + '</span></h2></summary><div class="orecs"></div>';
     nav.prepend(og);
     return og;
   })() : null;
@@ -1634,7 +1864,7 @@
   }
   function mountRecVisuals(within) {
     within.querySelectorAll('[data-recvis]').forEach((el) => {
-      const r = recs.find((x) => x.rid === el.dataset.recvis);
+      const r = findRec(el.dataset.recvis);
       if (r && !el.childElementCount) (r.visuals || []).forEach((d) => el.appendChild(DIAG.render(d, mdHtml)));
     });
   }
@@ -1642,13 +1872,15 @@
   function redrawRec(r) {
     const el = r && rv.querySelector('.rec[data-rid="' + r.rid + '"]');
     if (el) {
-      el.outerHTML = recHtml(r);
+      el.outerHTML = r.rr ? rrHtml(r) : recHtml(r);
       const now = rv.querySelector('.rec[data-rid="' + r.rid + '"]');
       mountRecVisuals(now);
       mountRecEditor();
+      mountNoteEditor();
     }
     const p = rv.querySelector('.pills');
     if (p) p.innerHTML = pillsHtml();
+    syncFlowNext();
     if (mode === 'recs') refreshOutline();
   }
   // Deciding stays on the card, so the reviewer can see what the decision did; Next moves on.
@@ -1699,9 +1931,50 @@
     setTimeout(() => cells.forEach((td) => td.classList.remove('goflash')), 1600);
   }
   rv.addEventListener('input', onCheckNote);
+  // An embedded file is a copy of its diff as the code step shows it, made when first opened.
+  rv.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains('gembed') || !d.open) return;
+    const body = d.querySelector('.gembody'), f = files.find((x) => x.i === +d.dataset.fi);
+    if (!f || body.childElementCount) return;
+    const t = f.table.cloneNode(true);
+    t.querySelectorAll('tr.cmt, tr.g').forEach((tr) => tr.remove());
+    body.appendChild(t);
+    body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
+  }, true);
   rv.addEventListener('click', (e) => {
+    const ne = e.target.closest('[data-recnoteed],[data-recnoterm],[data-gnadd],[data-gned],[data-gnrm],[data-rred],[data-rrrm],[data-rrsend],[data-rrdis],[data-rrrestore]');
+    if (ne) {
+      const d = ne.dataset, gk = (ne.closest('.gnotes') || {}).dataset;
+      if (d.rred) openNoteEditor('rr', d.rred, 0);
+      else if (d.rrsend) { const rec = findRec(d.rrsend); setRrReply(rec, rec.reply); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
+      else if (d.rrdis || d.rrrestore) { const id = d.rrdis || d.rrrestore; if (d.rrdis) state.rrDismissed[id] = true; else delete state.rrDismissed[id]; save(); redrawRec(findRec(id)); }
+      // Removing a reply sets the suggestion aside too, so it doesn't come straight back ready to send.
+      else if (d.rrrm) { const rec = findRec(d.rrrm); setRrReply(rec, ''); if (rec.reply) state.rrDismissed[rec.rid] = true; save(); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
+      else if (d.recnoteed) openNoteEditor('r', d.recnoteed, 0);
+      else if (d.gnadd != null) openNoteEditor('g', gk.gkey, -1);
+      else if (d.gned != null) openNoteEditor('g', gk.gkey, +d.gned);
+      else if (d.recnoterm) { state.recNotes[d.recnoterm] = ''; save(); redrawRec(findRec(d.recnoterm)); }
+      else {
+        const list = state.groupNotes[gk.gkey] || [];
+        list.splice(+d.gnrm, 1);
+        if (!list.length) delete state.groupNotes[gk.gkey];
+        save(); redrawNote({ kind: 'g' });
+      }
+      return;
+    }
+    const rx = e.target.closest('[data-react]');
+    if (rx) {
+      const id = rx.dataset.cid, k = rx.dataset.react, list = state.reactions[id] || [];
+      state.reactions[id] = list.includes(k) ? list.filter((x) => x !== k) : list.concat(k);
+      if (!state.reactions[id].length) delete state.reactions[id];
+      save(); render(); redrawRec(findRec(rx.closest('.rec').dataset.rid));
+      return;
+    }
     const chk = e.target.closest('[data-chk]');
     if (chk) { onCheck(chk, rv); return; }
+    const rg = e.target.closest('[data-rrgo]');
+    if (rg) { e.preventDefault(); const rec = findRec(rg.dataset.rrgo); if (rec) showInDiff(rec.t); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
       const s = suggestions.find((x) => x.sid === go.dataset.go);
@@ -1729,9 +2002,10 @@
     if (at) { moveTo(pos.g, +at.dataset.at); return; }
     const b = e.target.closest('[data-rec]');
     if (!b) return;
-    const r = recs.find((x) => x.rid === b.closest('.rec').dataset.rid);
+    const r = findRec(b.closest('.rec').dataset.rid);
     if (r) decideAndAdvance(r, b.dataset.rec);
   });
+
 
   // --- the submit view ----------------------------------------------------
   // The last step is for writing the final message and sending it. What still needs the reviewer
@@ -1745,12 +2019,13 @@
   const VERDICTS = [
     { ev: 'REQUEST_CHANGES', label: 'Request changes', cls: 'danger', tip: 'Feedback that must be addressed before merging' },
     { ev: 'COMMENT', label: 'Comment', cls: '', tip: 'Feedback without approving' },
-    { ev: 'APPROVE', label: 'Approve', cls: 'primary', tip: 'Approve merging these changes' },
-    { ev: 'APPROVE', shipit: true, label: 'Ship it', cls: 'primary shipit',
-      tip: 'Approve, with ' + SHIPIT + ' added to the summary' },
+    // Both approve. With suggestions leaves the comments as optional follow-ups; Ship it adds the squirrel.
+    { ev: 'APPROVE', label: 'Approve with suggestions', cls: 'primary', tip: 'Approve; your comments are suggestions the author can take or leave' },
+    { ev: 'APPROVE', shipit: true, label: 'Ship it<span class="shipico" aria-hidden="true"></span>', cls: 'primary shipit',
+      tip: 'Approve with nothing left to do, with ' + SHIPIT + ' added to the summary' },
   ];
   sv.innerHTML =
-    '<div class="svhead"><div><h2>Finish your review</h2><div class="svtarget" id="svtarget"></div></div></div>' +
+    '<div class="svhead"><div><h2>Submit</h2><div class="svtarget" id="svtarget"></div></div></div>' +
     '<div class="svready" id="svready"></div>' +
     '<div class="svblock svcompose"><div id="svbody"></div><div class="svposts" id="svposts"></div><div class="svsev" id="svsev"></div>' +
     (PR ? '<div class="svverdicts">' + VERDICTS.map((v, i) => '<button type="button" class="' + v.cls + '" data-verdict="' + i + '" title="' +
@@ -1791,8 +2066,17 @@
     const o = e.target.closest('[data-open]');
     if (o) { e.preventDefault(); const d = $(o.dataset.open); if (d) { d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
     const v = e.target.closest('[data-verdict]');
-    if (v && !v.disabled) submitAs(VERDICTS[+v.dataset.verdict], v);
+    if (v && !v.disabled) {
+      const verdict = VERDICTS[+v.dataset.verdict];
+      // Without the server a verdict copies the review, with that verdict, for submit-review.cjs.
+      if (!SERVER) copy(JSON.stringify(reviewData(verdict), null, 2), 'the review JSON (' + v.textContent.trim() + ')', 'Now copy the command below and run it in a terminal.');
+      else submitAs(verdict, v);
+      return;
+    }
+    if (e.target.closest('#svcmdcopy')) copy(submitCmd(), 'the command');
   });
+  // The terminal command that posts the copied JSON, so the blob never lands in the terminal.
+  const submitCmd = () => 'pbpaste | node ' + (META.scriptsDir || '<SKILL_DIR>/scripts') + '/submit-review.cjs -';
 
   const sortKey = (c) => {
     const f = byName.get(c.path), span = rowsOf(c);
@@ -1926,7 +2210,7 @@
       if (r && n[r.severity] != null) n[r.severity]++;
       else if (r && r.kind === 'question') n.question++;
     });
-    recs.filter((r) => !r.sids.length && recStatus(r) === 'yes').forEach((r) => {
+    recs.filter((r) => !r.sids.length && inSummary(r)).forEach((r) => {
       if (n[r.severity] != null) n[r.severity]++;
       else if (r.kind === 'question') n.question++;
     });
@@ -1938,8 +2222,11 @@
   function refreshSubmit() {
     $('svready').innerHTML = readiness();
     const n = state.comments.length, nr = state.comments.filter((c) => c.subject === 'reply').length;
-    $('svposts').innerHTML = n || fullBody() ? 'Posts ' + [fullBody() ? 'your summary' : '', n - nr ? plural(n - nr, 'line comment') : '', nr ? plural(nr, 'reply', 'replies') : '']
-      .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : 'Nothing written yet.';
+    const nre = Object.values(state.reactions).flat().length, nres = rereview.filter((r) => r.t.tid && recStatus(r) === 'yes' && !r.t.resolved).length;
+    const posts = [fullBody() ? 'your summary' : '', n - nr ? plural(n - nr, 'line comment') : '', nr ? plural(nr, 'reply', 'replies') : '', nre ? plural(nre, 'reaction') : '']
+      .filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    $('svposts').innerHTML = posts || nres ? (posts ? 'Posts ' + posts + '.' : '') + (nres ? (posts ? ' Then resolves ' : 'Resolves ') + plural(nres, 'earlier thread') + ' on GitHub.' : '')
+      : 'Nothing written yet.';
     $('svsev').innerHTML = severityTally();
     if (!PR) { $('svhelp').innerHTML = ''; return; }
     const stale = state.comments.filter(isStale).length;
@@ -1947,15 +2234,16 @@
     const empty = !n && !fullBody();
     sv.querySelectorAll('[data-verdict]').forEach((b) => {
       const v = VERDICTS[+b.dataset.verdict];
-      const why = !SERVER ? 'Needs the local server (--serve)' : stale ? 'Some comments sit on code that changed; check them first'
+      const why = stale ? 'Some comments sit on code that changed; check them first'
         : ownPr && v.ev !== 'COMMENT' ? 'GitHub doesn\'t let you approve or request changes on your own pull request'
         : empty && v.ev !== 'APPROVE' ? 'Write a summary or add a comment first' : '';
       b.disabled = !!why;
-      b.title = why || v.tip;
+      b.title = why || (SERVER ? v.tip : 'Copy the review as JSON with this verdict, to submit from the terminal');
       if (!b.dataset.confirm) b.classList.toggle('risky', v.ev === 'APPROVE' && !!(PR.ci && ciCount('fail')));
     });
     $('svhelp').innerHTML = !SERVER
-      ? 'Submitting needs the local server: rebuild with <code>--serve</code>, or Copy JSON and have the agent run <code>pbpaste | node ' + esc(META.scriptsDir || '<SKILL_DIR>/scripts') + '/submit-review.cjs -</code>.'
+      ? 'No local server, so each button copies the review as JSON with that verdict. Then run this in a terminal:' +
+        '<div class="svcmd"><code>' + esc(submitCmd()) + '</code><button type="button" id="svcmdcopy">Copy command</button></div>'
       : ownPr ? 'This is your own pull request, so only Comment is open.'
       : 'Each button posts everything above as one review. Comments on lines GitHub can\'t anchor to go into the summary instead.';
     if (stale) status(plural(stale, 'comment') + ' sit on files that changed since you wrote them. Check each one, then Edit and save it (or delete it) to submit.', 'err');
@@ -1996,7 +2284,10 @@
       recommendations: recs.map((r) => ({ id: r.rid, title: r.title, kind: r.kind || null, severity: r.severity || null, status: recStatus(r), comments: r.sids.length,
         principle: r.principle && r.principle.name ? { name: r.principle.name, guide: r.principle.guide || null } : null,
         from_concern: !!state.autoYes[r.rid] || undefined })),
-      auto_reviewed: files.filter((f) => f.auto).map((f) => ({ path: f.name, summary: f.auto.summary || '' })) };
+      auto_reviewed: files.filter((f) => f.auto).map((f) => ({ path: f.name, summary: f.auto.summary || '' })),
+      rereview: rereview.map((r) => ({ thread: r.t.tid, from_summary: !!r.t.summary || undefined, title: r.title, path: r.t.path, status: r.status || 'open', decision: recStatus(r), replied: !!rrReplyOf(r) })),
+      resolve_threads: rereview.filter((r) => r.t.tid && recStatus(r) === 'yes' && !r.t.resolved).map((r) => r.t.tid),
+      reactions: Object.entries(state.reactions).flatMap(([id, list]) => list.map((content) => ({ comment_id: +id, content }))) };
     data.markdown = toMarkdown(data);
     return data;
   }
@@ -2014,6 +2305,12 @@
       if (c.replying_to) out.push('> **' + c.replying_to.author + ':** ' + c.replying_to.excerpt.replace(/\n/g, '\n> '), '');
       out.push(c.body.trim(), '');
     });
+    if (d.rereview.length) {
+      out.push('## Re-review', '');
+      d.rereview.forEach((r) => out.push('- [' + ({ yes: 'resolved', no: 'still open' }[r.decision] || 'undecided') + '] ' + r.title + (r.replied ? ' (replied)' : '')));
+      if (d.reactions.length) out.push('', plural(d.reactions.length, 'reaction') + ': ' + d.reactions.map((x) => x.content).join(' '));
+      out.push('');
+    }
     if (d.recommendations.length) {
       out.push('## Recommendations', '');
       d.recommendations.forEach((r) => out.push('- [' + r.status + '] ' + r.title + (r.comments ? ' (' + plural(r.comments, 'comment') + ')' : '')));
@@ -2039,13 +2336,13 @@
     el.textContent = msg; el.className = 'show' + (err ? ' err' : '');
     flashTimer = setTimeout(() => { el.className = ''; }, 3500);
   }
-  async function copy(text, what) {
+  async function copy(text, what, next) {
     try { await navigator.clipboard.writeText(text); }
     catch (e) {
       const t = document.createElement('textarea');
       t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
     }
-    status('Copied ' + what + ' to the clipboard.', 'ok');
+    status('Copied ' + what + ' to the clipboard.' + (next ? ' ' + next : ''), 'ok');
   }
   async function post(path, review) {
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Review-Token': SERVER.token },
@@ -2078,7 +2375,7 @@
       const r = await post('/api/submit', data);
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
-      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {};
+      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {}; state.rrDismissed = {}; state.rrNotes = {};
       save();
       mountBody();
       files.forEach(renderFile);
@@ -2164,7 +2461,7 @@
     if (!s) return false;
     const VERDICT = { COMMENT: 'Commented', APPROVE: 'Approved', REQUEST_CHANGES: 'Requested changes' };
     const what = [s.comments ? plural(s.comments, 'comment') : '', s.replies ? plural(s.replies, 'reply', 'replies') : ''].filter(Boolean).join(' and ');
-    $('doneview').innerHTML = '<div class="donebox"><div class="donecheck">' + (s.shipit ? '<span class="squirrel">&#x1F43F;&#xFE0F;</span>' : '&#10003;') +
+    $('doneview').innerHTML = '<div class="donebox"><div class="donecheck">' + (s.shipit ? '<span class="shipico big" role="img" aria-label="Ship it squirrel"></span>' : '&#10003;') +
       '</div><h2>' + (s.shipit ? 'Shipped it' : 'Review submitted') + '</h2>' +
       '<p>' + esc(VERDICT[s.event] || 'Reviewed') + (PR ? ' on <a href="' + esc(PR.url) + '" target="_blank" rel="noopener">' +
         esc(PR.owner + '/' + PR.repo + '#' + PR.number) + '</a>' : '') + (what ? ' with ' + what : '') + ', ' + esc(new Date(s.at).toLocaleString()) + '.</p>' +
@@ -2211,10 +2508,15 @@
   }
   $('hrepo').innerHTML = PR
     ? '<a href="' + esc(PR.url) + '" target="_blank" rel="noopener">' + esc(PR.owner + '/' + PR.repo) + '</a> <span>#' + PR.number + '</span>' +
-      (PR.author ? ' <span>by @' + esc(PR.author) + '</span>' : '') + (META.since ? ' <span class="pillnote">since your last review</span>' : '')
+      (PR.author ? ' <span>by @' + esc(PR.author) + '</span>' : '') +
+      (PR.headRef ? ' <button type="button" class="hbranch" id="hbranch" title="Copy ' + esc(PR.headRef) + '"><span class="hbname">' + esc(PR.headRef) + '</span><span class="hcopy">Copy</span></button>' : '') + (META.since ? ' <span class="pillnote">since your last review</span>' : '')
     : esc(META.range || 'Local diff');
   // The file count and line totals sit with the rest of what describes the PR.
   $('hrepo').appendChild($('stats'));
+  if ($('hbranch')) $('hbranch').addEventListener('click', () => {
+    const b = $('hbranch'), done = () => { b.querySelector('.hcopy').textContent = 'Copied'; setTimeout(() => { b.querySelector('.hcopy').textContent = 'Copy'; }, 1500); };
+    navigator.clipboard.writeText(PR.headRef).then(done, () => flash('Could not copy. The branch is ' + PR.headRef, true));
+  });
 
   function setView() {
     const h = location.hash, was = document.body.dataset.view;

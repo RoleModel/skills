@@ -222,6 +222,7 @@ body.nohl td.c span{color:inherit;font-style:normal}
 .etabs button{padding:4px 9px;font-size:12.5px;border-color:transparent;color:var(--ink-3)}
 .etabs button:hover{color:var(--ink);border-color:transparent}
 .etabs button.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink);border-radius:0}
+.etabs .eloc{margin:0 0 0 8px;font-size:12.5px;line-height:1}
 .etools{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap}
 .etools button{border-color:transparent;color:var(--ink-2);padding:4px 7px}
 .etools button:hover{border-color:var(--rule-2)}
@@ -273,7 +274,7 @@ body.nohl td.c span{color:inherit;font-style:normal}
 #overviewview .md strong,#recsview .md strong{font-weight:620}
 
 /* --- overview -------------------------------------------------------------- */
-#overviewview{display:none;padding:64px 44px 120px}
+#overviewview{display:none;padding:36px 44px 120px}
 body.overviewing .layout,body.overviewing #submitview,body.overviewing #doneview{display:none}
 body.overviewing #overviewview{display:block}
 body.overviewing header .diffonly{display:none}
@@ -447,8 +448,8 @@ details.cxtech>summary:hover{color:var(--ink)}
 .cxchecks{margin-top:18px}
 /* The step's text column is narrow, so a check there puts its buttons under the text. */
 .cxchecks .chk{grid-template-columns:minmax(0,1fr)}
-.cxchecks .chkbtns{grid-column:1;grid-row:4;margin-top:6px}
-.cxchecks .chknote{grid-column:1;grid-row:5}
+.cxchecks .chkbtns{grid-column:1;grid-row:auto;order:10;margin-top:6px}
+.cxchecks .chknote{grid-column:1;grid-row:auto;order:11}
 #overviewview .cxchecks .chktext.md{font-size:16px}
 
 .rfile{display:inline-flex;gap:6px;align-items:baseline;font:12.5px var(--mono);color:var(--link);text-decoration:none;max-width:100%;overflow-wrap:anywhere}
@@ -535,7 +536,7 @@ body.recs #recsview{display:block}
 body.recs #filelist{display:none}
 body.recs header .codeonly{display:none}
 .rcount{font-size:14px;color:var(--ink-3);white-space:nowrap;text-align:right;padding-bottom:6px}
-.rcount b{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums;margin-bottom:2px}
+.rcount b{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums;margin:8px 0 0}
 .rhead{margin-bottom:32px}
 
 .rgroup{position:relative;padding:40px 0 28px 56px;margin-top:40px;border-top:1px solid var(--ink)}
@@ -618,9 +619,9 @@ body.recs header .codeonly{display:none}
 .recchecks>.cxlbl{display:block;font-size:13px;color:var(--ink-3);margin-bottom:4px}
 .recchecks .chk{grid-template-columns:minmax(0,1fr);border-top:0;padding:0;gap:4px}
 #recsview .recchecks .chktext.md{font:15.5px/1.5 var(--sans);color:var(--ink)}
-.recchecks .chkbtns{grid-column:1;grid-row:4;margin-top:6px}
+.recchecks .chkbtns{grid-column:1;grid-row:auto;order:10;margin-top:6px}
 .recchecks .chkbtns button{padding:3px 9px;font-size:12.5px}
-.recchecks .chknote{grid-column:1;grid-row:5}
+.recchecks .chknote{grid-column:1;grid-row:auto;order:11}
 .recmeta{display:flex;gap:4px 16px;flex-wrap:wrap;align-items:baseline;margin-top:14px;font-size:13.5px;color:var(--ink-3)}
 .rref{font:12.5px var(--mono);color:var(--link)}
 .recmore summary{margin-top:8px}
@@ -640,12 +641,12 @@ body.recs header .codeonly{display:none}
 .recc .snippet{max-width:900px}
 
 /* --- submit and submitted -------------------------------------------------- */
-#submitview{display:none;max-width:860px;margin:0 auto;padding:64px 28px 120px}
+#submitview{display:none;max-width:860px;margin:0 auto;padding:36px 28px 120px}
 body.submitting .layout{display:none}
 body.submitting #submitview{display:block}
 body.submitting header .diffonly{display:none}
 .svtarget{color:var(--ink-2);font:italic 18px/1.5 var(--serif)}
-.svhead{margin-bottom:28px}
+.svhead{margin-bottom:20px}
 
 .svready{display:flex;flex-wrap:wrap;gap:4px 0;margin:0 0 28px;font-size:14px}
 .svchip{color:var(--ink-2)}
@@ -698,8 +699,6 @@ body.done header .diffonly{display:none}
 .donebox h2{margin:14px 0 10px;font:600 38px/1.15 var(--serif);letter-spacing:-.018em}
 .donebox>p,.donebox .svnote{font:italic 18px/1.5 var(--serif);color:var(--ink-2)}
 .donecheck{font:300 44px/1 var(--serif);color:var(--pos)}
-.donecheck .squirrel{font-size:48px}
-.squirrel{font-size:1.1em;line-height:1;vertical-align:-1px}
 .donebox .svactions{justify-content:center;margin-top:28px}
 .donenotes{text-align:left;font-size:15px;margin:18px auto;max-width:520px}
 .svactions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -822,10 +821,12 @@ body:not(.recs) .ofiles>summary{display:none}
 .ovfoot button.quiet,.fnav.quiet button{background:none;border-color:transparent;color:var(--ink-3)}
 .ovfoot button.quiet:hover,.fnav.quiet button:hover:not(:disabled){color:var(--ink);border-color:var(--rule-2)}
 button.big{padding:10px 20px;font-size:15px}
-.chkct{font-size:14px;color:var(--ink-3);margin:-28px 0 24px}
+.chkct{font-size:14px;color:var(--ink-3);margin:-14px 0 20px}
 .cxn{font:400 26px/1 var(--serif);color:var(--ink-3);font-variant-numeric:oldstyle-nums;min-width:28px}
 a.cxchk{display:inline-block;margin-top:8px;font-size:14px}
-.chkstep .cxuser{color:var(--ink-2);margin:-6px 0 12px;max-width:var(--measure)}
+.chkstep .cxuser{color:var(--ink-2);margin:-6px 0 12px 40px;max-width:var(--measure)}
+/* A step's text and screens sit under its title, past the number (28px + the 12px gap). */
+.chkstep>details.chkvis{margin-left:40px}
 details.chkvis,details.recchecks,details.gfiles{margin:12px 0}
 details.chkvis>summary,details.recchecks>summary,details.gfiles>summary{cursor:pointer;color:var(--ink-2);font:500 14px var(--sans);list-style:none;width:max-content;max-width:100%}
 details.chkvis>summary::-webkit-details-marker,details.recchecks>summary::-webkit-details-marker,details.gfiles>summary::-webkit-details-marker{display:none}
@@ -840,9 +841,19 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 .chktext{display:flex;gap:10px;align-items:baseline}
 .chktext .md>p:first-child{margin-top:0}.chktext .md>p:last-child{margin-bottom:0}
 #overviewview .chktext .md,#recsview .chktext .md{font-size:17px}
-.ktag{flex:none;font:600 14px var(--sans)}
-.ktag.does{color:var(--pos)}
-.ktag.should{color:var(--warn)}
+.chkltr{flex:none;font:600 14px var(--sans);color:var(--ink-3)}
+/* Flagged checks are callouts: the ones most worth a look. Plain checks stay plain. */
+.chk.flag{border-top:0;margin:10px 0;padding:14px 16px;border-radius:6px}
+.chk.fl-concern{background:color-mix(in srgb,var(--warn) 11%,transparent)}
+.chkbadge{grid-column:1;justify-self:start;display:inline-flex;gap:5px;font-variant:normal;align-items:center;font:600 13px var(--sans);color:var(--warn);margin:8px 0 0}
+#overviewview .chkflag.md,#recsview .chkflag.md,.chkflag{grid-column:1;font:15px/1.5 var(--sans);color:var(--ink-2)}
+.chkflag>p{display:inline;margin:0}
+/* A lettered check's notes line up with its text, not its letter. */
+.chkltr{width:22px;min-width:0}
+.chk.lettered .chkbadge,.chk.lettered .chkflag,.chk.lettered .chkhow,.chk.lettered .chkapp,.chk.lettered .chknote{margin-left:32px}
+.chk.lettered .chknote{grid-column:1;width:calc(100% - 32px);box-sizing:border-box}
+/* Plain lettered checks take the callout's inset, so every letter sits in one column. */
+.chk.lettered{padding-left:16px;padding-right:16px}
 
 /* Story steps: words across the top (links on the right), then the pictures, centred at one size. */
 .cxsteps .cxbody,.cxsteps .cxstep.novis .cxbody{display:flex;flex-direction:column;gap:16px;align-items:stretch}
@@ -850,12 +861,14 @@ details.chkvis[open]>.cxvis{display:grid;grid-template-columns:repeat(auto-fill,
 .cxsteps .cxtext>*{grid-column:1}
 .cxsteps .cxtext h4{margin:0 0 4px}
 .cxsteps .cxtext .cxuser>:first-child{margin-top:0}.cxsteps .cxtext .cxuser>:last-child{margin-bottom:0}
-.cxsteps .cxtext .cxlinks{grid-column:2;grid-row:1 / span 2;justify-self:end;margin:0;justify-content:flex-end}
+.cxsteps .cxtext .cxlinks{grid-column:2;grid-row:1 / span 2;justify-self:end;align-self:start;margin:0;flex-direction:column;flex-wrap:nowrap;align-items:flex-end;gap:4px;max-width:min(320px,40vw);text-align:right}
+/* Several group links stack in the right column; the extra height goes to the last row, so the title stays tight to its text. */
+.cxsteps .cxtext{grid-template-rows:auto 1fr}
 .cxsteps .cxvis{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:14px;width:100%}
 .cxsteps .cxvis>figure{width:min(560px,100%);flex:0 1 560px;margin:0;height:auto;min-height:0}
 .cxsteps .cxvis .dmedia{display:flex;justify-content:center;height:auto}
 .cxsteps .cxvis .dmedia img,.cxsteps .cxvis .dmedia video{width:auto;height:auto;max-width:100%;max-height:300px}
-@media (max-width:700px){.cxsteps .cxtext{grid-template-columns:1fr}.cxsteps .cxtext .cxlinks{grid-column:1;grid-row:auto;justify-self:start;margin-top:8px}}
+@media (max-width:700px){.cxsteps .cxtext{grid-template-columns:1fr;grid-template-rows:none}.cxsteps .cxtext .cxlinks{grid-column:1;grid-row:auto;justify-self:start;margin-top:8px;flex-direction:row;flex-wrap:wrap;align-items:baseline;max-width:none;text-align:left;gap:4px 16px}}
 .cxgroup{color:var(--link)}
 
 /* Where the change lands: one row per area, opening to its files. */
@@ -1074,3 +1087,95 @@ details.recchecks{border-left:0;padding-left:0}
 @media (prefers-color-scheme:dark){:root.hc{--hc-addw:#1e5a2b;--hc-delw:#6e2117}}
 .hc tr.a td.c mark,.hc td.ra mark{background:var(--hc-addw)}
 .hc tr.d td.c mark,.hc td.rd mark{background:var(--hc-delw)}
+
+/* Re-review: earlier comments, how they were answered, and the reply and reactions to send back. */
+.rrtag{font:600 13px var(--sans);white-space:nowrap;color:var(--ink-3)}
+.rrtag.addressed{color:var(--pos)}.rrtag.partly{color:var(--warn)}.rrtag.open{color:var(--neg)}.rrtag.declined{color:var(--link)}
+.rrorig,.rrposts,.rrreply{margin-top:14px;max-width:var(--measure)}
+.rrorig .md{border-left:3px solid var(--rule);padding-left:10px}
+.rrreact{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.rrreact button{border:1px solid var(--rule);background:none;border-radius:999px;padding:1px 8px;font-size:13px;cursor:pointer;opacity:.7}
+.rrreact button:hover{opacity:1}
+.rrreact button.on{opacity:1;border-color:var(--link);background:var(--wash)}
+
+/* The branch in the header, a click copies it. */
+.hrepo .hbranch{font:12.5px var(--mono);color:var(--ink-2);background:none;border:1px solid var(--rule);border-radius:4px;padding:1px 8px;cursor:pointer;display:inline-flex;gap:8px;align-items:baseline;max-width:48ch;min-width:0;flex:0 1 auto}
+/* Only the name gives way, with an ellipsis; the padding and Copy always show. The full name is in the title. */
+.hrepo .hbname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrepo .hcopy{flex:none}
+.hrepo .hbranch:hover{border-color:var(--link);color:var(--ink)}
+.hrepo .hcopy{font:600 11px var(--sans);color:var(--link)}
+
+/* A recommendation's note for the summary. */
+.recnotebox{margin-top:14px;max-width:var(--measure)}
+
+/* A group's files, each opening its diff in place. */
+.gembeds{margin:8px 0 0 15px;display:flex;flex-direction:column;gap:4px}
+details.gembed>summary{cursor:pointer;list-style:none;font:13px var(--mono);padding:2px 0}
+details.gembed>summary::-webkit-details-marker{display:none}
+details.gembed>summary::before{content:"\25B8";display:inline-block;width:1em;color:var(--ink-3);transition:transform .15s}
+details.gembed[open]>summary::before{transform:rotate(90deg)}
+.gembody{margin:6px 0 12px;border:1px solid var(--rule);border-radius:6px;overflow-x:auto;max-height:70vh;overflow-y:auto}
+.gembody td.n{position:static}
+.gopen{display:block;padding:6px 10px;font:13px var(--sans);border-top:1px solid var(--rule)}
+
+
+.chk.fl-raised{background:var(--neg-wash)}
+.chk.fl-raised .chkbadge{color:var(--neg)}
+
+/* Every step's title sits at the same height, close under the header, with a short gap to its
+   content. Recommendations carries an eyebrow above its title, so its top padding is less by that. */
+.ovhead,.svhead{margin-bottom:20px}
+.ovhead h2,.svhead h2{margin-bottom:0}
+body.recs main{padding-top:10px}
+
+/* Notes on a group: one quiet link until used, then a card per note, shaped like a comment. */
+.gnotes{margin:20px 0 0;max-width:var(--measure)}
+.gnadd{background:none;border:0;padding:0;margin-top:10px;font:14px var(--sans);color:var(--link);cursor:pointer}
+.gnadd:hover{text-decoration:underline}
+.recc.notecard{margin:10px 0 0;padding:0;border:1px solid var(--rule-2);border-radius:6px;overflow:hidden;background:var(--paper)}
+.recc.notecard .svfile{margin:0;padding:9px 14px;background:var(--wash);border-bottom:1px solid var(--rule);font:500 12.5px var(--sans);color:var(--ink-2)}
+.recc.notecard>.md{padding:12px 14px;font:15px/1.55 var(--sans)}
+.recc.notecard>.md>:first-child{margin-top:0}.recc.notecard>.md>:last-child{margin-bottom:0}
+.noteedit .editor{max-width:none;margin:10px 0 0}
+.notecard .reccfoot .sp{flex:1}
+/* The footer reads as its own strip under the text, like the header above it. */
+.notecard .reccfoot{border-top:1px solid var(--rule);background:var(--wash);padding:8px 10px 8px 14px}
+/* The full-review preview shows headings at GitHub's sizes, so it looks like what will post. */
+#submitview .epreview h1{font-size:2em}
+#submitview .epreview h2{font-size:1.5em}
+#submitview .epreview h3{font-size:1.25em}#submitview .epreview h4{font-size:1em}
+#submitview .epreview :is(h1,h2,h3,h4){font-family:var(--sans);margin:1.4em 0 .6em}
+
+/* GitHub's :shipit: squirrel, inlined by lib/page.cjs. */
+.shipico{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.3em;margin-left:6px;background:var(--shipit) center/contain no-repeat}
+.shipico.big{width:64px;height:64px;margin:0}
+
+/* The submit command for a page opened without the server. */
+.svcmd{display:flex;gap:8px;align-items:center;margin-top:8px;padding:6px 6px 6px 12px;border:1px solid var(--rule-2);border-radius:6px;background:var(--wash)}
+.svcmd code{flex:1;min-width:0;font:12.5px var(--mono);overflow-x:auto;white-space:nowrap}
+.svcmd button{flex:none;padding:4px 10px;font-size:13px}
+
+/* A callout keeps its inset wherever a check is shown: folded in a recommendation, in a flow step,
+   or at the top of the browser pane. Those places zero the padding of plain checks. */
+.recchecks .chk.flag,.cxchecks .chk.flag,#apppane .appprompt .chk.flag{padding:12px 14px;margin:6px 0;border-radius:6px}
+#apppane .appprompt .chk.flag{margin:10px 0}
+.recchecks .chkbadge,.cxchecks .chkbadge,.recchecks .chkflag,.cxchecks .chkflag{grid-row:auto}
+/* Stacked in one column there: the statement and how to check, the buttons, then the badge over its text or note box. */
+.recchecks .chkbadge,.cxchecks .chkbadge{order:12}.recchecks .chkflag,.cxchecks .chkflag{order:13}
+.recchecks .chknote,.cxchecks .chknote{order:14}
+/* The browser link sits on the "How to check" line, the row under the check's text, whether or not
+   that check has How to check text, so every link lines up the same way. */
+#overviewview .chk .chkapp{grid-column:2;grid-row:2;align-self:start;margin:0;font:15px/1.5 var(--sans)}
+#overviewview .chk .chkhow{grid-row:2}
+/* On a re-review card, how it was addressed is its own part, apart from the quoted comment. */
+#recsview .rec.rr .recparts{margin-top:18px}
+/* How an earlier comment was addressed is what a re-review is about: it gets the proposal's callout. */
+#recsview .rec.rr .recpart.how{background:var(--accent-bg);border-left:3px solid var(--link);padding:14px 18px 16px;margin-left:0;border-radius:0 4px 4px 0}
+#recsview .rec.rr .recpart.how dt{color:var(--link)}
+#recsview .rec.rr .recpart.how dd{color:var(--ink)}
+
+.rrcode{display:inline-block;margin-top:10px;font:14px var(--sans);color:var(--link)}
+.rrcode code{font:12.5px var(--mono)}
+/* A dismissed suggested reply stays in place, greyed like a dismissed comment. */
+.recc.notecard.no>.md,.recc.notecard.no>.svfile{opacity:.45}

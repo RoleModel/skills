@@ -4,13 +4,14 @@ description: >-
   Reviews a PR, commit, range, or branch as a feature first and code second, in a
   local HTML page whose comments post back to the PR as one GitHub review. Use when
   the user asks to review a PR or commit, review the feature or shape of a change,
-  or re-review a PR after new pushes: "review PR #123", "review this commit",
-  "review the feature in PR #123", "re-review PR #123".
+  or re-review a PR after new pushes or after the author answers your comments:
+  "review PR #123", "review this commit", "review the feature in PR #123",
+  "re-review PR #123", "they addressed my comments on #123".
 allowed-tools: Bash Read Write Edit Glob Grep AskUserQuestion
 compatibility: Designed for Claude Code (or similar products). Posting to GitHub needs the gh CLI.
 metadata:
   author: rolemodel
-  version: '3.13'
+  version: '3.14'
 license: MIT
 ---
 
@@ -21,8 +22,9 @@ comments that can be posted to the PR as one review:
 
 1. **Understand**, in three steps. **Story**: what the PR's author said (a
    digest, their screenshots, the full description folded away), the feature,
-   and how it comes together step by step with screenshots. **Checks**: the
-   behaviour to confirm, each tagged Does or Should. These two are about the
+   and its flow step by step with screenshots. **Checks**: how the app now
+   behaves, lettered within each group, with potential concerns called
+   out. These two are about the
    outcome and the concepts, in product language with no code in them (see
    `references/overview.md`). **Shape**: the technical picture: layers,
    objects, departures from the architecture, where the lines landed, with
@@ -170,7 +172,7 @@ outcome and the concepts: write them in product language, with no class,
 method, file or route names. The technical detail goes in the shape, the groups
 and the recommendations.
 
-- **From the PR description** (`author`): your digest of what the author said
+- **Description** (`author`): your digest of what the author said
   and why, and where the code differs from it. The page adds the description's
   screenshots and the full text, folded away.
 - **The feature**: what the change does, the behaviour before and after, and
@@ -225,7 +227,7 @@ build adds to its comments as a label. Your comments are a starting point:
 add recommendations for anything else the reviewer should decide, with or
 without comments behind them. A recommendation can
 carry `visuals` (any diagram kind), `checks` (ids of feature checks it bears
-on, which then show on it with their Looks right / Concern buttons; a concern
+on, which then show on it with their Looks right / Raise buttons; a concern
 says yes to it), and a `principle` (the section of a shared guide it rests on,
 copied into the page for the reviewer to read).
 Inside a recommendation the reviewer can also accept, edit or dismiss each
@@ -252,8 +254,9 @@ the commit it was made at:
   includes upstream changes too, and the full page with the filter is often the
   better read.
 
-When the user asks to re-review, or the `re-review:` line reports changes on a
-PR they reviewed before, offer the `--since last` page (or build it if that's
+When the user asks to re-review, says the author has addressed or resolved
+their comments, or the `re-review:` line reports changes on a PR they reviewed
+before, offer the `--since last` page (or build it if that's
 what they asked for). Reuse the earlier guide where files overlap.
 
 **`FEATURE_REVIEW_SINCE=<sha>`**: when re-reviewing and this is set, build with
@@ -269,10 +272,17 @@ A re-review stays on the delta:
 - **Lead with what changed since that commit**: a short summary of the new
   commits (`git log --oneline <since>..<head>`) and what they do, as the
   `author` digest or the start of the feature section.
-- **Go through the earlier threads and comments** (the `threads:` line, and
-  your saved `tmp/review/<slug>.review.md` if there is one) and say which ones
-  the new work addresses and which are still open. Recommend resolving or
-  replying to each rather than repeating it.
+- **Go through the earlier threads and comments** (the `threads:` line, the
+  `last-review:` line's summary file, and your saved `tmp/review/<slug>.review.md`
+  if there is one) and put one entry per thread you started, and per point in
+  your last summary that asked for something, in the guide's `rereview` list: whether the new work
+  addressed it, how, what is still open, a suggested reply, and a before/after
+  `compare` when a picture shows the change faster than words. The page shows
+  them as a **Re-review** section above "Across the change", with the comment,
+  the replies since (each can get a reaction) and a response box that posts as
+  a reply on the thread. The `rereview:` line says how many of your threads are
+  covered; cover them all rather than repeating them as new comments. Format:
+  `references/recommendations.md`.
 - **Review only the delta.** Recommendations and checks are about the new
   changes; earlier code comes in only where the new work depends on it.
 
@@ -331,6 +341,7 @@ submit page is their approval step.
 - `scripts/lib/events.cjs`: the optional event log and `FEATURE_REVIEW_NO_OPEN` check.
 - `scripts/lib/diff-parse.cjs`: the one diff parser, used by all three and inlined into the page.
 - `scripts/page/`: `style.css`, `highlight.js`, `markdown.js`, `diagrams.js`, `app.js`, inlined into every page.
+- `scripts/page/img/shipit.png`: GitHub's `:shipit:` squirrel (75 px, from github.githubassets.com), inlined as a CSS variable for the Ship it button and the done screen.
 - `scripts/page/fonts/`: Source Serif 4, Source Sans 3 and JetBrains Mono (latin subsets, SIL OFL 1.1), inlined into every page as base64. Each file carries its copyright notice and the licence text in its own metadata, so pages that embed them stay licensed.
 - `references/overview.md`: the overview format (feature, checks, shape, diagrams) and how to write it.
 - `references/recommendations.md`: group gists, recommendations, screenshots and recordings, and how to capture them.
