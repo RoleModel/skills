@@ -266,9 +266,9 @@ the earlier review. The page shows them first, above "Across the change".
   The build fails on an id that isn't on the PR.
 - `status` is `addressed`, `partly`, `open` or `declined` (the author disagreed
   and said why). Anything but `addressed` should say what is left in `still`.
-- `title` defaults to the comment's first line; `reply` is where the reply editor
-  starts when the reviewer opens it (**Reply on the thread**); it posts only
-  if they save it.
+- `title` defaults to the comment's first line; `reply` shows as a ready **Suggested
+  reply** with **Reply** (send it as is), **Edit** and **Dismiss**; it posts
+  only if the reviewer replies.
 - `visuals` take any diagram kind. A `compare` of the code or screen before and
   after the fix is the usual one.
 

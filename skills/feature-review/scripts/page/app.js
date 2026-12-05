@@ -65,6 +65,7 @@
   state.reactions = state.reactions || {};
   state.recNotes = state.recNotes || {};
   state.groupNotes = state.groupNotes || {};
+  state.rrDismissed = state.rrDismissed || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -1624,12 +1625,16 @@
       (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd>' +
         (k === 'how' ? rrCodeLink(t) : '') + '</div>').join('') + '</dl>' : rrCodeLink(t)) +
       (later.length ? '<div class="rrposts"><div class="cxlbl">On the thread since</div>' + later.map(post).join('') + '</div>' : '') +
-      // Your reply works like a note: one link until written (the editor starts from the suggested
-      // reply), then a card with Edit and Remove.
+      // A suggested reply shows ready to send, like a suggested comment: Reply posts it as is, Edit
+      // opens the editor on it, Dismiss sets it aside. Once written it is a card with Edit and Remove.
       '<div class="rrreply">' + (isEditing('rr', r.rid, 0) ? noteSlot
         : reply ? noteCard('Reply on the thread', reply.body, '<button type="button" class="quiet" data-rrrm="' + esc(r.rid) + '">Remove</button>' +
           '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button>').replace('In your summary', 'In your review')
-        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">' + (r.reply ? 'Reply on the thread (starts from a suggested reply)' : 'Reply on the thread') + '</button>') + '</div>' +
+        : r.reply && !state.rrDismissed[r.rid] ? noteCard('Suggested reply', r.reply, '<button type="button" class="quiet" data-rrdis="' + esc(r.rid) + '">Dismiss</button>' +
+          '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button><button type="button" class="primary" data-rrsend="' + esc(r.rid) + '">Reply</button>')
+          .replace('<span class="reccst yes">In your summary</span>', '<span class="reccst">Not sent unless you reply</span>')
+        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">Reply on the thread</button>' +
+          (r.reply ? ' <button type="button" class="gnadd" data-rrrestore="' + esc(r.rid) + '">Bring back the suggested reply</button>' : '')) + '</div>' +
       '<div class="recdecide">' + (first.url ? '<a class="btn recgo" href="' + esc(first.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : '') +
       '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
       '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Left' : 'Leave') + ' <kbd>i</kbd></button>' +
@@ -1910,10 +1915,12 @@
     body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
   }, true);
   rv.addEventListener('click', (e) => {
-    const ne = e.target.closest('[data-recnoteed],[data-recnoterm],[data-gnadd],[data-gned],[data-gnrm],[data-rred],[data-rrrm]');
+    const ne = e.target.closest('[data-recnoteed],[data-recnoterm],[data-gnadd],[data-gned],[data-gnrm],[data-rred],[data-rrrm],[data-rrsend],[data-rrdis],[data-rrrestore]');
     if (ne) {
       const d = ne.dataset, gk = (ne.closest('.gnotes') || {}).dataset;
       if (d.rred) openNoteEditor('rr', d.rred, 0);
+      else if (d.rrsend) { const rec = findRec(d.rrsend); setRrReply(rec, rec.reply); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
+      else if (d.rrdis || d.rrrestore) { const id = d.rrdis || d.rrrestore; if (d.rrdis) state.rrDismissed[id] = true; else delete state.rrDismissed[id]; save(); redrawRec(findRec(id)); }
       else if (d.rrrm) { const rec = findRec(d.rrrm); setRrReply(rec, ''); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
       else if (d.recnoteed) openNoteEditor('r', d.recnoteed, 0);
       else if (d.gnadd != null) openNoteEditor('g', gk.gkey, -1);
@@ -2335,7 +2342,7 @@
       const r = await post('/api/submit', data);
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
-      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {};
+      state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {}; state.rrDismissed = {};
       save();
       mountBody();
       files.forEach(renderFile);
