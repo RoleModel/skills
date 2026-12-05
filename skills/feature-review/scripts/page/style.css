@@ -1163,3 +1163,8 @@ body.recs main{padding-top:10px}
 /* Stacked in one column there: the statement and how to check, the buttons, then the badge over its text or note box. */
 .recchecks .chkbadge,.cxchecks .chkbadge{order:12}.recchecks .chkflag,.cxchecks .chkflag{order:13}
 .recchecks .chknote,.cxchecks .chknote{order:14}
+/* The browser link is a footer action: bottom right of the check, under the buttons column. */
+.chk{position:relative}
+#overviewview .chk .chkapp{position:absolute;grid-area:auto;right:0;bottom:14px;margin:0}
+#overviewview .chk.lettered .chkapp,#overviewview .chk.flag .chkapp{right:16px}
+#overviewview .chk:has(.chkapp){min-height:84px;box-sizing:border-box}
