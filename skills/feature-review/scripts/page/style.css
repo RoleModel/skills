@@ -1170,3 +1170,5 @@ body.recs main{padding-top:10px}
    that check has How to check text, so every link lines up the same way. */
 #overviewview .chk .chkapp{grid-column:2;grid-row:2;align-self:start;margin:0;font:15px/1.5 var(--sans)}
 #overviewview .chk .chkhow{grid-row:2}
+/* On a re-review card, how it was addressed is its own part, apart from the quoted comment. */
+#recsview .rec.rr .recparts{margin-top:18px}
