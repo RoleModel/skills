@@ -1170,3 +1170,7 @@ body.recs main{padding-top:10px}
 #overviewview .chk .chkhow{grid-row:2}
 /* On a re-review card, how it was addressed is its own part, apart from the quoted comment. */
 #recsview .rec.rr .recparts{margin-top:18px}
+/* How an earlier comment was addressed is what a re-review is about: it gets the proposal's callout. */
+#recsview .rec.rr .recpart.how{background:var(--accent-bg);border-left:3px solid var(--link);padding:14px 18px 16px;margin-left:0;border-radius:0 4px 4px 0}
+#recsview .rec.rr .recpart.how dt{color:var(--link)}
+#recsview .rec.rr .recpart.how dd{color:var(--ink)}
