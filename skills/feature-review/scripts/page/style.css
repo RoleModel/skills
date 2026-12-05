@@ -1174,3 +1174,6 @@ body.recs main{padding-top:10px}
 #recsview .rec.rr .recpart.how{background:var(--accent-bg);border-left:3px solid var(--link);padding:14px 18px 16px;margin-left:0;border-radius:0 4px 4px 0}
 #recsview .rec.rr .recpart.how dt{color:var(--link)}
 #recsview .rec.rr .recpart.how dd{color:var(--ink)}
+
+.rrcode{display:inline-block;margin-top:10px;font:14px var(--sans);color:var(--link)}
+.rrcode code{font:12.5px var(--mono)}

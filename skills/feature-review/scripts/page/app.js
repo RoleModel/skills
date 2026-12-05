@@ -1598,6 +1598,11 @@
     else state.comments.push({ id: uid('c'), subject: 'reply', thread_id: r.t.tid, path: r.t.path, body, attachments: [], rr: r.rid });
     save();
   }
+  // Where the thread sits, as a link into the code view at that line; under how it was addressed,
+  // so the reviewer can go and check the answer.
+  const rrCodeLink = (t) => byName.has(t.path)
+    ? '<a class="rrcode" href="#f' + byName.get(t.path).i + '" data-rrgo="' + esc(t.tid) + '">See it in the code &middot; <code>' + esc(t.path.split('/').pop()) + '</code> ' + esc(locLabel(t)) + '</a>'
+    : '<span class="rrcode svnote">' + esc(t.path) + ' is not in this diff</span>';
   function rrHtml(r) {
     const t = r.t, first = t.comments[0], later = t.comments.slice(1), st = recStatus(r), reply = rrReplyOf(r);
     const post = (c) => {
@@ -1613,11 +1618,11 @@
       '<span class="rrtag ' + esc(r.status || 'open') + '">' + esc(RR_STATUS[r.status] || RR_STATUS.open) + '</span>' +
       (t.resolved ? '<span class="stag">Resolved on GitHub</span>' : '') + (t.outdated ? '<span class="stag">Outdated</span>' : '') + '</div>' +
       '<h3 class="rectitle">' + inlineMd(r.title) + '</h3></div>' +
-      '<div class="svfile">' + esc(t.path) + ' &middot; ' + esc(locLabel(t)) + '</div>' +
       '<div class="rrorig"><div class="cxlbl">' + (PR && first.author === PR.viewer ? 'Your comment' : esc(first.author) + '\'s comment') + '</div><div class="md">' + mdHtml(first.body || '') + '</div></div>' +
       // Before and after, when a picture shows what changed faster than the words.
       ((r.visuals || []).length ? '<div class="recvis" data-recvis="' + esc(r.rid) + '"></div>' : '') +
-      (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd></div>').join('') + '</dl>' : '') +
+      (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd>' +
+        (k === 'how' ? rrCodeLink(t) : '') + '</div>').join('') + '</dl>' : rrCodeLink(t)) +
       (later.length ? '<div class="rrposts"><div class="cxlbl">On the thread since</div>' + later.map(post).join('') + '</div>' : '') +
       // Your reply works like a note: one link until written (the editor starts from the suggested
       // reply), then a card with Edit and Remove.
@@ -1932,6 +1937,8 @@
     }
     const chk = e.target.closest('[data-chk]');
     if (chk) { onCheck(chk, rv); return; }
+    const rg = e.target.closest('[data-rrgo]');
+    if (rg) { e.preventDefault(); const t = threadById.get(rg.dataset.rrgo); showInDiff(t); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
       const s = suggestions.find((x) => x.sid === go.dataset.go);
