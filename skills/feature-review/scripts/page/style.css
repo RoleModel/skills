@@ -1165,5 +1165,5 @@ body.recs main{padding-top:10px}
 .recchecks .chknote,.cxchecks .chknote{order:14}
 /* The browser link sits on the "How to check" line, the row under the check's text, whether or not
    that check has How to check text, so every link lines up the same way. */
-#overviewview .chk .chkapp{grid-column:2;grid-row:2;align-self:baseline;margin:0}
+#overviewview .chk .chkapp{grid-column:2;grid-row:2;align-self:start;margin:0;font:15px/1.5 var(--sans)}
 #overviewview .chk .chkhow{grid-row:2}
