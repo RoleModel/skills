@@ -2465,7 +2465,7 @@
   $('hrepo').innerHTML = PR
     ? '<a href="' + esc(PR.url) + '" target="_blank" rel="noopener">' + esc(PR.owner + '/' + PR.repo) + '</a> <span>#' + PR.number + '</span>' +
       (PR.author ? ' <span>by @' + esc(PR.author) + '</span>' : '') +
-      (PR.headRef ? ' <button type="button" class="hbranch" id="hbranch" title="Copy the branch name">' + esc(PR.headRef) + '<span class="hcopy">Copy</span></button>' : '') + (META.since ? ' <span class="pillnote">since your last review</span>' : '')
+      (PR.headRef ? ' <button type="button" class="hbranch" id="hbranch" title="Copy ' + esc(PR.headRef) + '"><span class="hbname">' + esc(PR.headRef) + '</span><span class="hcopy">Copy</span></button>' : '') + (META.since ? ' <span class="pillnote">since your last review</span>' : '')
     : esc(META.range || 'Local diff');
   // The file count and line totals sit with the rest of what describes the PR.
   $('hrepo').appendChild($('stats'));

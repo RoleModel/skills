@@ -1101,7 +1101,10 @@ details.recchecks{border-left:0;padding-left:0}
 .rrreply button{margin-top:6px}
 
 /* The branch in the header, a click copies it. */
-.hrepo .hbranch{font:12.5px var(--mono);color:var(--ink-2);background:none;border:1px solid var(--rule);border-radius:4px;padding:1px 6px;cursor:pointer;display:inline-flex;gap:6px;align-items:baseline;max-width:28ch;overflow:hidden;text-overflow:ellipsis}
+.hrepo .hbranch{font:12.5px var(--mono);color:var(--ink-2);background:none;border:1px solid var(--rule);border-radius:4px;padding:1px 8px;cursor:pointer;display:inline-flex;gap:8px;align-items:baseline;max-width:48ch;min-width:0;flex:0 1 auto}
+/* Only the name gives way, with an ellipsis; the padding and Copy always show. The full name is in the title. */
+.hrepo .hbname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrepo .hcopy{flex:none}
 .hrepo .hbranch:hover{border-color:var(--link);color:var(--ink)}
 .hrepo .hcopy{font:600 11px var(--sans);color:var(--link)}
 
