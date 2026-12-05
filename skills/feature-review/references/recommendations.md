@@ -273,5 +273,9 @@ the earlier review. The page shows them first, above "Across the change".
   after the fix is the usual one.
 
 The reviewer can reply, react to the comments others added since (reactions
-are posted to GitHub after the review), or mark the entry done or left.
+are posted to GitHub after the review), and give a verdict on each:
+**Resolved** (the fix settles the comment; `submit-review` resolves the thread
+on GitHub after the review) or **Still open** (it doesn't; reply to say what is
+left). Replying or reacting is not a verdict. The section's title counts the
+threads marked Resolved.
 

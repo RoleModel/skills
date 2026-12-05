@@ -189,18 +189,29 @@ function postReview(review, opts = {}) {
   if (folded.length) notes.push(`${folded.length} comment(s) will be added to the review summary because GitHub cannot anchor them inline.`);
   // Reactions aren't part of a review on GitHub; they go on each comment after it.
   const reactions = (review.reactions || []).filter((x) => x && x.comment_id && x.content);
+  // Earlier threads the reviewer marked Resolved on a re-review: resolved on GitHub after the review.
+  const resolves = (review.resolve_threads || []).filter((t) => typeof t === 'string' && t);
   const reviewEmpty = !body && !inline.length && !files.length && !replies.length && event !== 'APPROVE';
-  if (reviewEmpty && !reactions.length) throw new Error('Nothing to submit: add a summary or at least one comment, or approve.');
+  if (reviewEmpty && !reactions.length && !resolves.length) throw new Error('Nothing to submit: add a summary or at least one comment, or approve.');
 
   const payload = { commit_id: commitId, event, body, comments: inline };
-  const result = { dryRun, url: null, inline: inline.length, fileComments: files.length, replies: replies.length, reactions: reactions.length, folded: folded.length, notes,
+  const result = { dryRun, url: null, inline: inline.length, fileComments: files.length, replies: replies.length, reactions: reactions.length, resolved: resolves.length, folded: folded.length, notes,
     payload, fileThreads: files, threadReplies: replies.map((r) => ({ thread: r.thread, body: r.body })) };
   if (dryRun) return result;
 
-  const react = () => reactions.forEach((x) => {
-    try { gh(['api', '-X', 'POST', `repos/${repo}/pulls/comments/${x.comment_id}/reactions`, '-f', `content=${x.content}`]); }
-    catch (e) { notes.push(`GitHub rejected the ${x.content} reaction on comment ${x.comment_id}.`); }
-  });
+  // After the review: reactions on others' comments, then the threads marked Resolved (after, so a
+  // reply on a thread lands before it is resolved).
+  const RESOLVE = 'mutation($tid:ID!){resolveReviewThread(input:{threadId:$tid}){thread{isResolved}}}';
+  const react = () => {
+    reactions.forEach((x) => {
+      try { gh(['api', '-X', 'POST', `repos/${repo}/pulls/comments/${x.comment_id}/reactions`, '-f', `content=${x.content}`]); }
+      catch (e) { notes.push(`GitHub rejected the ${x.content} reaction on comment ${x.comment_id}.`); }
+    });
+    resolves.forEach((tid) => {
+      try { gh(['api', 'graphql', '-f', `query=${RESOLVE}`, '-f', `tid=${tid}`]); }
+      catch (e) { notes.push(`Could not resolve thread ${tid} on GitHub; resolve it there by hand.`); }
+    });
+  };
   if (reviewEmpty) { react(); return result; }
   const reviews = `repos/${repo}/pulls/${pr.number}/reviews`;
   if (!files.length && !replies.length) {
@@ -252,10 +263,10 @@ if (require.main === module) {
   catch (e) { console.error(`error: cannot read review JSON: ${e.message}`); process.exit(2); }
   try {
     const r = submitReview(review, { dryRun: argv.includes('--dry-run') });
-    if (r.dryRun) console.log(JSON.stringify({ payload: r.payload, fileThreads: r.fileThreads, threadReplies: r.threadReplies, reactions: review.reactions || [] }, null, 2));
+    if (r.dryRun) console.log(JSON.stringify({ payload: r.payload, fileThreads: r.fileThreads, threadReplies: r.threadReplies, reactions: review.reactions || [], resolve_threads: review.resolve_threads || [] }, null, 2));
     r.notes.forEach((n) => console.error('note: ' + n));
     console.error(`${r.dryRun ? 'would post' : 'posted'}: ${r.inline} inline, ${r.fileComments} file, ${r.replies} repl${r.replies === 1 ? 'y' : 'ies'}, ` +
-      `${r.reactions} reaction(s), ${r.folded} folded into summary`);
+      `${r.reactions} reaction(s), ${r.resolved} thread(s) resolved, ${r.folded} folded into summary`);
     if (r.url) console.log(r.url);
   } catch (e) {
     console.error('error: ' + e.message);
