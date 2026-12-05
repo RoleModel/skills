@@ -1522,25 +1522,28 @@
   function openNoteEditor(kind, key, idx) {
     if (noteEdit && noteEdit.dirty()) { flash('Finish or cancel the open note first.'); return; }
     const prev = noteEdit;
-    const cur = kind === 'g' ? (idx < 0 ? '' : state.groupNotes[key][idx]) : noteOf(findRec(key));
-    const draft = { body: cur, attachments: [] };
+    const rec = kind === 'g' ? null : findRec(key), rrNow = kind === 'rr' ? rrReplyOf(rec) : null;
+    const cur = kind === 'g' ? (idx < 0 ? '' : state.groupNotes[key][idx]) : kind === 'rr' ? (rrNow ? rrNow.body : '') : noteOf(rec);
+    const draft = { body: cur || (kind === 'rr' ? rec.reply || '' : ''), attachments: [] };
     const done = () => { const was = noteEdit; noteEdit = null; redrawNote(was); };
     const el = makeEditor(draft, {
-      noAttach: true, placeholder: kind === 'g' ? 'A note on this group for your review summary' : 'A note for your review summary',
-      saveLabel: cur ? 'Update note' : 'Add note',
+      noAttach: true, placeholder: kind === 'g' ? 'A note on this group for your review summary' : kind === 'rr' ? 'Reply on the thread' : 'A note for your review summary',
+      saveLabel: kind === 'rr' ? (cur ? 'Update reply' : 'Add reply') : cur ? 'Update note' : 'Add note',
       onSave: () => {
         const body = draft.body.trim();
         if (kind === 'g') {
           const list = state.groupNotes[key] = state.groupNotes[key] || [];
           if (idx < 0) { if (body) list.push(body); } else if (body) list[idx] = body; else list.splice(idx, 1);
           if (!list.length) delete state.groupNotes[key];
-        } else state.recNotes[key] = body;
+        } else if (kind === 'rr') { setRrReply(rec, body); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); }
+        else state.recNotes[key] = body;
         save(); done();
       },
       onCancel: done,
     });
-    el.querySelector('.eloc').textContent = kind === 'g' ? 'Note on ' + (key || 'Across the change') : 'Note for the summary';
-    noteEdit = { kind, key, idx, el, dirty: () => draft.body.trim() !== String(cur).trim() };
+    el.querySelector('.eloc').textContent = kind === 'g' ? 'Note on ' + (key || 'Across the change') : kind === 'rr' ? 'Reply on the thread' : 'Note for the summary';
+    const start = draft.body;
+    noteEdit = { kind, key, idx, el, dirty: () => draft.body.trim() !== String(start).trim() };
     if (prev) redrawNote(prev);
     redrawNote(noteEdit);
     el.querySelector('textarea').focus();
@@ -1616,9 +1619,12 @@
       ((r.visuals || []).length ? '<div class="recvis" data-recvis="' + esc(r.rid) + '"></div>' : '') +
       (parts.length ? '<dl class="recparts">' + parts.map(([k, l]) => '<div class="recpart ' + k + '"><dt>' + l + '</dt><dd class="md">' + mdHtml(r[k]) + '</dd></div>').join('') + '</dl>' : '') +
       (later.length ? '<div class="rrposts"><div class="cxlbl">On the thread since</div>' + later.map(post).join('') + '</div>' : '') +
-      '<div class="rrreply"><div class="cxlbl">Your response</div><textarea data-rrreply="' + esc(r.rid) + '" rows="3" placeholder="' +
-      esc(r.reply || 'Reply on the thread, or leave empty') + '">' + esc(reply ? reply.body : '') + '</textarea>' +
-      (r.reply && !reply ? '<button type="button" class="quiet" data-rruse="' + esc(r.rid) + '">Use the suggested reply</button>' : '') + '</div>' +
+      // Your reply works like a note: one link until written (the editor starts from the suggested
+      // reply), then a card with Edit and Remove.
+      '<div class="rrreply">' + (isEditing('rr', r.rid, 0) ? noteSlot
+        : reply ? noteCard('Reply on the thread', reply.body, '<button type="button" class="quiet" data-rrrm="' + esc(r.rid) + '">Remove</button>' +
+          '<button type="button" data-rred="' + esc(r.rid) + '">Edit</button>').replace('In your summary', 'In your review')
+        : '<button type="button" class="gnadd" data-rred="' + esc(r.rid) + '">' + (r.reply ? 'Reply on the thread (starts from a suggested reply)' : 'Reply on the thread') + '</button>') + '</div>' +
       '<div class="recdecide">' + (first.url ? '<a class="btn recgo" href="' + esc(first.url) + '" target="_blank" rel="noopener">Open on GitHub</a>' : '') +
       '<span class="recwhat">' + what + '</span><span class="sp"></span>' +
       '<button type="button" data-rec="no" class="no' + (st === 'no' ? ' on' : '') + '">' + (st === 'no' ? 'Left' : 'Leave') + ' <kbd>i</kbd></button>' +
@@ -1899,10 +1905,12 @@
     body.insertAdjacentHTML('beforeend', '<a class="gopen" href="#f' + f.i + '">Open in the code view to comment</a>');
   }, true);
   rv.addEventListener('click', (e) => {
-    const ne = e.target.closest('[data-recnoteed],[data-recnoterm],[data-gnadd],[data-gned],[data-gnrm]');
+    const ne = e.target.closest('[data-recnoteed],[data-recnoterm],[data-gnadd],[data-gned],[data-gnrm],[data-rred],[data-rrrm]');
     if (ne) {
       const d = ne.dataset, gk = (ne.closest('.gnotes') || {}).dataset;
-      if (d.recnoteed) openNoteEditor('r', d.recnoteed, 0);
+      if (d.rred) openNoteEditor('rr', d.rred, 0);
+      else if (d.rrrm) { const rec = findRec(d.rrrm); setRrReply(rec, ''); if (byName.has(rec.t.path)) renderFile(byName.get(rec.t.path)); render(); redrawRec(rec); }
+      else if (d.recnoteed) openNoteEditor('r', d.recnoteed, 0);
       else if (d.gnadd != null) openNoteEditor('g', gk.gkey, -1);
       else if (d.gned != null) openNoteEditor('g', gk.gkey, +d.gned);
       else if (d.recnoterm) { state.recNotes[d.recnoterm] = ''; save(); redrawRec(findRec(d.recnoterm)); }
@@ -1922,8 +1930,6 @@
       save(); render(); redrawRec(findRec(rx.closest('.rec').dataset.rid));
       return;
     }
-    const use = e.target.closest('[data-rruse]');
-    if (use) { const r = findRec(use.dataset.rruse); setRrReply(r, r.reply); render(); redrawRec(r); return; }
     const chk = e.target.closest('[data-chk]');
     if (chk) { onCheck(chk, rv); return; }
     const go = e.target.closest('[data-go]');
@@ -1956,16 +1962,7 @@
     const r = findRec(b.closest('.rec').dataset.rid);
     if (r) decideAndAdvance(r, b.dataset.rec);
   });
-  // The response box writes the reply as you type; leaving it redraws the card's state.
-  rv.addEventListener('input', (e) => {
 
-    const box = e.target.closest('[data-rrreply]');
-    if (box) setRrReply(findRec(box.dataset.rrreply), box.value);
-  });
-  rv.addEventListener('change', (e) => {
-    const box = e.target.closest('[data-rrreply]');
-    if (box) { const r = findRec(box.dataset.rrreply); if (byName.has(r.t.path)) renderFile(byName.get(r.t.path)); render(); redrawRec(r); }
-  });
 
   // --- the submit view ----------------------------------------------------
   // The last step is for writing the final message and sending it. What still needs the reviewer

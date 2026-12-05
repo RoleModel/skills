@@ -1097,8 +1097,6 @@ details.recchecks{border-left:0;padding-left:0}
 .rrreact button{border:1px solid var(--rule);background:none;border-radius:999px;padding:1px 8px;font-size:13px;cursor:pointer;opacity:.7}
 .rrreact button:hover{opacity:1}
 .rrreact button.on{opacity:1;border-color:var(--link);background:var(--wash)}
-.rrreply textarea{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical}
-.rrreply button{margin-top:6px}
 
 /* The branch in the header, a click copies it. */
 .hrepo .hbranch{font:12.5px var(--mono);color:var(--ink-2);background:none;border:1px solid var(--rule);border-radius:4px;padding:1px 8px;cursor:pointer;display:inline-flex;gap:8px;align-items:baseline;max-width:48ch;min-width:0;flex:0 1 auto}
