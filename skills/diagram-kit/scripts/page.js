@@ -10,6 +10,9 @@ function DIAGRAM_PAGE(diagrams, title) {
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/\*([^*]+)\*/g, '<i>$1</i>')
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  // The page is one file with everything inlined, so saving it is saving its source. Take it
+  // before drawing: the drawn figures would be drawn again on reload, and shadow roots don't serialise.
+  const pageSource = '<!doctype html>\n' + document.documentElement.outerHTML;
   const host = document.getElementById('diagrams');
   diagrams.forEach((d) => {
     const fig = host.appendChild(DIAG.render(d, md));
@@ -40,8 +43,6 @@ function DIAGRAM_PAGE(diagrams, title) {
     }
     setTimeout(() => { btn.textContent = was; btn.disabled = false; }, 1400);
   }
-  // The page is one file with everything inlined, so saving it is saving its source as rendered.
-  const pageSource = '<!doctype html>\n' + document.documentElement.outerHTML;
   document.querySelector('[data-save="page"]').addEventListener('click', () =>
     download(URL.createObjectURL(new Blob([pageSource], { type: 'text/html' })), slug(title) + '.html'));
 
