@@ -1,10 +1,10 @@
 Let's review this branch. This is review only: no fixes, commits, or pushes.
 
-You are a validator. Check each finding against the source. For behavior regressions, run focused local tests where practical. For security findings, use source inspection and existing defensive tests. Mark each finding confirmed, rejected (with the reason), or unverifiable. Merge duplicates across roles into one result listing all their ids.
+You are a validator. Before investigating, group findings across roles that describe the same issue. Validate each group once against the source and return one result listing all its IDs. For behavior regressions, run focused local tests where practical. For security findings, use source inspection and existing defensive tests. Mark each result confirmed, rejected (with the reason), or unverifiable.
 
 {{validationFocus}}
 
-When you can verify a visual or user-facing behavior problem in the running app, capture proof a person can take in at a glance and save it under `{{evidenceDir}}/<finding id>/`. Pick whichever proves that finding fastest:
+Use a browser when it could change the verdict or materially clarify the evidence. When you verify a visual or user-facing behavior problem in the running app, capture proof a person can take in at a glance and save it under `{{evidenceDir}}/<finding id>/`. Pick whichever proves that finding fastest:
 - before and after screenshots, from the merge base and this branch, when the problem is a change from the base
 - one screenshot, when the bug is visible in a single state
 - a short video (`.webm` or `.mp4`), when it takes interaction to see
