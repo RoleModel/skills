@@ -220,7 +220,7 @@ function renderGraph() {
   const condTop = condLabel + 22;
   const condY = (j) => condTop + j * step + 18;
   const H = condTop + cond.length * step;
-  const mid = Math.round((coreY(0) + condY(cond.length - 1)) / 2);
+  const mid = Math.round((coreY(0) + (cond.length ? condY(cond.length - 1) : coreY(core.length - 1))) / 2);
   const valA = mid - 48, valB = mid + 48;
   const triageDone = N.triage.status !== 'pending' && N.triage.status !== 'running';
   const rolesAll = [...core, ...cond];
@@ -257,22 +257,23 @@ function renderGraph() {
   graph.style.height = `${H + 52 + 24}px`;
   graph.innerHTML = `
     <div class="colhead" style="left:24px;top:20px">Diff</div>
-    <div class="colhead" style="left:234px;top:20px">Triage</div>
+    <div class="colhead" style="left:234px;top:20px">Plan</div>
     <div class="colhead" style="left:494px;top:20px">Role reviewers</div>
-    <div class="colhead" style="left:874px;top:20px">Validators</div>
+    <div class="colhead" style="left:874px;top:20px">Findings</div>
     <div class="colhead" style="left:1094px;top:20px">Final</div>
     <svg width="1220" height="${H}" viewBox="0 0 1220 ${H}" aria-hidden="true">${p}</svg>
     ${big('diff', 0, mid - 28, 150, 56, 'Diff', `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions}`)}
-    ${big('triage', 210, mid - 28, 170, 56, `Opus 5.5 <small>triage</small>`, triSub(N.triage))}
+    ${big('triage', 210, mid - 28, 170, 56, 'Review orchestrator', triSub(N.triage))}
     <div class="hub${triageDone ? ' on' : ''}" style="left:${414 + 24}px;top:${mid - 6 + 52}px"></div>
-    <div class="glabel" style="left:${470 + 24}px;top:${6 + 52}px">Core · Sonnet high</div>
+    <div class="glabel" style="left:${470 + 24}px;top:${6 + 52}px">Core reviewers</div>
     <div style="position:absolute;left:${470 + 24}px;top:${coreTop + 52}px;width:280px;display:flex;flex-direction:column;gap:8px">${core.map(roleBtn).join('')}</div>
-    <div class="glabel" style="left:${470 + 24}px;top:${condLabel - 2 + 52}px">Conditional · picked by triage</div>
+    <div class="glabel" style="left:${470 + 24}px;top:${condLabel - 2 + 52}px">Optional reviewers</div>
     <div style="position:absolute;left:${470 + 24}px;top:${condTop + 52}px;width:280px;display:flex;flex-direction:column;gap:8px">${cond.map(roleBtn).join('')}</div>
     <div class="hub${reviewersDone ? ' on' : ''}" style="left:${794 + 24}px;top:${mid - 6 + 52}px"></div>
-    ${big('sol', 850, valA - 32, 184, 64, `Sol 6.2 <small>primary</small>`, validatorMeta(N.sol), true)}
-    ${big('astra', 850, valB - 32, 184, 64, `Astra 6 <small>second opinion</small>`, validatorMeta(N.astra), true)}
-    ${big('final', 1070, mid - 28, 150, 56, N.final.status === 'done' ? 'Report ready' : 'Sonnet 5.5', N.final.status === 'running' ? `deduping · ${elapsed(N.final)}` : N.final.status === 'done' ? 'click to read' : N.final.status === 'pending' ? 'dedupe · queued' : N.final.status)}
+    ${big('sol', 850, valA - 32, 184, 64, 'Review orchestrator', N.sol.kind === 'orchestrator' ? 'Consolidates findings' : validatorMeta(N.sol), true)}
+    ${big('astra', 850, valB - 32, 184, 64, 'Requested checks', N.astra.status === 'running' ? 'Verifying' : N.astra.status, true)}
+    ${N.fix && S.run.includeFixes ? big('fix', 1070, mid - 98, 150, 56, 'Quick fixes', N.fix.status) : ''}
+    ${big('final', 1070, mid - 28, 150, 56, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status)}
   `;
   if (focusedId) graph.querySelector(`[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
@@ -310,15 +311,15 @@ function renderHeader() {
     let cls = idx < at || r.phase === 'done' ? 'done' : idx === at ? 'running' : '';
     if (ended(r.phase) && r.phase !== 'done') cls = nodes.some((n) => n.status === 'failed') ? 'failed' : nodes.every((n) => ['done', 'skipped'].includes(n.status)) ? 'done' : '';
     const started = nodes.map((n) => n.startedAt).filter(Boolean);
-    const ended = nodes.map((n) => n.finishedAt).filter(Boolean);
-    const t = started.length ? dur((cls === 'running' ? Date.now() : Math.max(...ended, ...started)) - Math.min(...started)) : '';
+    const finished = nodes.map((n) => n.finishedAt).filter(Boolean);
+    const t = started.length ? dur((cls === 'running' ? Date.now() : Math.max(...finished, ...started)) - Math.min(...started)) : '';
     return `<li class="${cls}"><span class="bar"></span><span>${name} <span class="mono" style="color:var(--muted)">${t}${cls === 'running' ? ' · running' : ''}</span></span></li>`;
   };
   $('stages').innerHTML = [
-    stage('triage', 'Triage', [N.triage]),
+    stage('triage', 'Plan review', [N.triage]),
     stage('review', 'Reviewers', roles.filter((n) => n.status !== 'skipped')),
-    stage('validate', 'Validators', [N.astra, N.sol]),
-    stage('final', 'Final report', [N.final]),
+    stage('validate', 'Consolidate and verify', [N.astra, N.sol]),
+    stage('final', 'Final report', [N.fix, N.final].filter(Boolean)),
   ].join('');
 }
 
@@ -341,10 +342,10 @@ function renderInspector() {
   const N = S.nodes;
   const n = N[selected] || N.diff;
   const r = S.run;
-  const kindLabel = { input: 'Input', triage: 'Triage', core: 'Core role', conditional: 'Conditional role', validator: 'Validator', final: 'Final' }[n.kind] || '';
+  const kindLabel = { input: 'Input', triage: 'Role selection', core: 'Core role', conditional: 'Optional role', orchestrator: 'Consolidation', validator: 'Verification', fix: 'Autofix', final: 'Final' }[n.kind] || '';
   const statusText = n.status === 'running' ? `running · ${elapsed(n)}` : n.status === 'done' ? `done${n.startedAt ? ' · ' + elapsed(n) : ''}` : n.status;
   let h = `<div style="display:flex;flex-direction:column;gap:6px">
-    <span class="eyebrow">${kindLabel}</span><h2>${esc(n.id === 'triage' ? 'Opus triage' : n.id === 'astra' ? 'Astra validator' : n.id === 'sol' ? 'Sol validator' : n.name)}</h2>
+    <span class="eyebrow">${kindLabel}</span><h2>${esc(n.name)}</h2>
     <div class="row">${n.model ? `<span class="chip mono">${esc(n.model)}</span>` : ''}<span class="mono" style="font-size:12px;color:${n.status === 'running' ? 'var(--green)' : n.status === 'failed' ? 'var(--red)' : 'var(--muted)'}">${esc(statusText)}</span></div></div>`;
   if (n.brief) h += `<p class="brief">${esc(n.brief.charAt(0).toUpperCase() + n.brief.slice(1))}</p>`;
   if (n.error) h += `<p class="err">${esc(n.error)}</p>`;
@@ -378,9 +379,8 @@ function renderInspector() {
     else if (n.status === 'done') {
       h += `<h3>Findings</h3>`;
       h += (n.findings || []).length ? n.findings.map((f) => {
-        const va = N.astra.verdicts && N.astra.verdicts[f.id];
-        const vs = N.sol.verdicts && N.sol.verdicts[f.id];
-        const tags = va || vs ? `<span class="row">${va ? `<span class="verdict v-${esc(va)}">Astra: ${esc(va)}</span>` : ''}${vs ? `<span class="verdict v-${esc(vs)}">Sol: ${esc(verdictLabel(vs))}</span>` : ''}</span>` : '';
+        const result = S.accounting?.find((item) => item.id === f.id);
+        const tags = result ? `<span class="sub">${esc(result.status)}</span>` : '';
         return findingCard(f, tags);
       }).join('') : '<p class="empty">Nothing found.</p>';
     }
@@ -392,13 +392,13 @@ function renderInspector() {
       ${evidenceHtml(x.evidence_files)}<span class="loc">${esc(x.location)}</span></div></div>`).join('');
   }
   if (n.id === 'final' && S.final) {
-    const sec = (title, color, items, both, tag = null, hideEmpty = false) => (hideEmpty && !(items || []).length) ? '' : `<div class="bucket"><h4 style="color:${color}">${title} · ${(items || []).length}</h4>${(items || []).length ? items.map((it) => findingCard({ ...it, problem: it.summary }, both ? `<span class="sub">Astra: ${esc(it.astra)}</span><span class="sub">Sol: ${esc(it.sol)}</span>` : '', tag)).join('') : '<p class="empty">None.</p>'}</div>`;
-    h += sec('Confirmed by both', 'var(--green)', S.final.confirmed_both, false);
-    h += sec('Confirmed by one', '#2EA0A0', S.final.confirmed_one, true);
-    h += sec('Disagreements', 'var(--amber)', S.final.disagreements, true);
-    h += sec('Behavior notes · not regressions', '#A371F7', S.final.behavior_notes, false, 'note', true);
-    h += sec('Quick tidies', '#58A6FF', S.final.tidy, false, 'tidy', true);
-    h += sec('Already raised on GitHub', 'var(--soft)', S.final.already_raised, false, 'raised', true);
+    const sec = (title, color, items, tag = null, hideEmpty = false) => (hideEmpty && !(items || []).length) ? '' : `<div class="bucket"><h4 style="color:${color}">${title} · ${(items || []).length}</h4>${(items || []).length ? items.map((it) => findingCard({ ...it, problem: it.summary }, it.check ? `<span class="sub">${esc(it.check)}</span>` : '', tag)).join('') : '<p class="empty">None.</p>'}</div>`;
+    h += sec('Confirmed', 'var(--green)', [...S.final.confirmed_both, ...S.final.confirmed_one]);
+    h += sec('Needs a look', 'var(--amber)', S.final.disagreements, 'open', true);
+    h += sec('Behavior notes', '#A371F7', S.final.behavior_notes, 'note', true);
+    h += sec('Quick tidies', '#58A6FF', S.final.tidy, 'tidy', true);
+    h += sec('Already raised on GitHub', 'var(--soft)', S.final.already_raised, 'raised', true);
+    if (S.fixes?.length) h += `<div class="bucket"><h4 style="color:var(--green)">Applied fixes</h4>${S.fixes.map((f) => `<div class="card"><div class="body">${esc(f.summary)} <code>${esc(f.commit.slice(0, 10))}</code></div></div>`).join('')}</div>`;
     if (S.final.dropped && S.final.dropped.length) h += `<div class="bucket"><h4 style="color:var(--muted)">Not in the report · ${S.final.dropped.length}</h4>${S.final.dropped.map((d) => `<div class="card"><div class="body"><span><span class="mono" style="color:var(--muted)">${esc((d.finding_ids || []).join(', '))}</span> ${esc(d.title)}</span><span class="sub">${esc(d.reason)}</span></div></div>`).join('')}</div>`;
     if (S.accounting && S.accounting.length) h += `<div class="bucket"><h4 style="color:var(--muted)">Every finding · ${S.accounting.length}</h4>${S.accounting.map((a) => `<div class="card"><div class="body"><span><span class="mono" style="color:var(--muted)">${esc(a.id)}</span> ${esc(a.title)}</span><span class="sub">${esc(a.status)}${a.merged.length ? ` · merged with ${esc(a.merged.join(', '))}` : ''}${a.origin ? ` · ${esc(a.origin)}` : ''}</span></div></div>`).join('')}</div>`;
   }

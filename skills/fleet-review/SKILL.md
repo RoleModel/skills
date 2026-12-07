@@ -10,23 +10,17 @@ metadata:
 
 # Fleet review
 
-Core roles always run on Sonnet high. Opus selects conditional roles, including security, and chooses the lowest suitable reviewer tier for each. In order of increasing expected quality, the tiers are Terra high, Sonnet medium, Terra xhigh, and Sonnet high. Sonnet medium is the default when the tier is uncertain. Sol validates findings and filters low practical risks using likelihood and impact. It keeps cheap, worthwhile fixes as quick tidies, separates behavior changes that aren't regressions, marks issues already raised in pull request comments, and captures screenshots or videos when it can show a visual or behavior problem. Astra gives a second opinion on referrals, and Sonnet deduplicates the report. Each finding names the commit or pull request that introduced it, and the report ends with one line for every finding. Start the runner, wait for it, and relay its report without editing the branch.
+The **Review orchestrator** reads the diff and relevant source context, selects optional reviewers, and receives every reviewer's findings. It groups duplicates before investigating, checks practical risk, and requests targeted code or browser verification when needed. It can ask a second-opinion model to resolve consequential uncertainty. The runner preserves each finding's origin and evidence through consolidation.
 
-The runner requires Node.js, Git, and authenticated `claude` and `codex` CLIs with access to the configured models. An authenticated `gh` CLI is optional: with it, findings name their pull request and Sol checks existing PR comments. Resolve `R` to the absolute path of [scripts/runner.mjs](scripts/runner.mjs) relative to this skill file. Run commands from the repository root. Set `R` in each shell that needs it.
+Use Node.js and Git from the checkout to review. Resolve `R` to [scripts/runner.mjs](scripts/runner.mjs) relative to this skill. Fleet Review can run with one authenticated provider. When the user names providers or accounts, restrict `--providers` to their choices and use the matching CLI profiles. See [model classes](references/models.md) for the defaults and custom providers.
 
-1. **Check the diff.** Run `node "$R" preflight`. If the user named a base, add `--base <ref>` to both `preflight` and `start`. Otherwise the runner detects the default branch. If preflight exits non-zero, relay its message and stop.
+1. **Resolve the review input.** Use the named branch or PR head in a checkout. Pass `--pr <number-or-url>` for a named PR. For a named commit, review its checkout with `--base <commit>^`. For a supplied patch, use an isolated checkout of its base. Pass any explicit `--base <ref>` to both `preflight` and `start`.
+2. **Check the diff and context.** Run `node "$R" preflight` with the selected source and provider flags. It detects a linked GitHub PR when `gh` is available and prints possible Linear IDs from the PR, branch, and commits. Use the user's explicit Linear issue or look up relevant candidates with an available Linear tool. Save their ID, title, URL, and description as `{"linear":[...]}` in a scratch JSON file outside the checkout, then pass `--context <path>` to `start`. Continue with the available evidence if context is unavailable. The scope minimizer always gets source context. Optional reviewers get it when the orchestrator requests it.
+3. **Start the run.** Check `node "$R" status` first. If a run is active, share its live view and ask before replacing it. Run `node "$R" start` with the same source and provider flags in a terminal or background task. Share the live view URL. The default is review-only. Pass `--include-fixes` only when the user requests it.
+4. **Wait.** Use the harness's background wait, or poll `node "$R" wait --timeout 45` while it exits with code 2. Use `node "$R" resume` to continue a partial or failed run on the same diff after the failure clears. Completed stages are reused when their inputs match.
+5. **Relay the report.** Present the deduplicated findings as a numbered list, with a separate **Quick Tidies** section for small, worthwhile fixes. Give each finding a bold one-line opener, the originating PR when known, and 50–80 words total. Use bold **Risk**, **Fix**, and **Take** labels to explain practical risk, rough fix size, and what you’d do. Include the live view and relevant evidence links, and flag gaps in coverage. List any applied fixes briefly with their commit.
 
-   If either `claude` or `codex` is missing from `PATH`, say which one is missing, check which provider CLIs are installed, and suggest a supported way to run Fleet Review with what’s available.
-
-2. **Check for an active run.** Run `node "$R" status`. If its phase is `starting`, `triage`, `review`, `validate` or `final`, share its live view URL and ask before replacing it.
-
-3. **Start it.** Run `node "$R" start` in a terminal or a background task that can stay open. If the user named a base branch, add `--base <ref>`. Share the `Live view` URL printed by the runner.
-
-4. **Wait for it.** Use your harness's background command and wait tools if available. Otherwise call `node "$R" wait --timeout 45` and retry while it exits with code 2. The review usually takes 10 to 30 minutes.
-
-5. **Relay the report.** Present the deduplicated findings as a numbered list, with a separate **Quick Tidies** section for small, worthwhile fixes. Give each finding a bold one-line opener, the originating PR when known, and 50–80 words total. Use bold **Risk**, **Fix**, and **Take** labels to explain the practical risk, rough fix size, and what you’d do. Include the live view and relevant evidence links, and flag any gaps in review coverage.
-
-To continue a partial or failed run after the problem is cleared, use `node "$R" resume`, then wait as above. It uses the previous base and checks that the diff still matches. It reuses completed stages with the same inputs.
+With `--include-fixes`, Fleet Review can implement and commit a batch of high-confidence, low-risk quick tidies on a named branch with a clean checkout. It prepares the patch in an isolated checkout, verifies that the main checkout has not changed, and commits the scoped patch. Other findings stay in the report for review.
 
 ## Posting findings
 
@@ -44,10 +38,10 @@ The new `import type { Edge }` sits between the class JSDoc and the class, so ed
 
 ## Gotchas
 
-- The diff includes staged, unstaged, and eligible untracked files and is shared with both model providers. Check for secrets or files outside the review scope before starting.
-- Validators run with network access so they can reach a local app server and a headless browser for evidence. Screenshots and videos are saved in the run's `evidence` folder.
+- The diff includes staged, unstaged, and eligible untracked files and is shared with the selected model providers. Check for secrets or files outside the review scope before starting.
+- Browser checks may use network access so they can reach a local app server and a headless browser for evidence. Screenshots and videos are saved in the run's `evidence` folder.
 - `wait` exit code 2 means the run is still in progress. The run's diff, prompts, raw output, and report are saved under the Git directory at the printed `Run dir` path.
 - The dashboard stays up for two hours after the review finishes. Stop the runner to close it sooner.
 - When installing the skill, copy the entire folder so the runner can find its dashboard, roles, and prompts.
 
-The role roster is in [scripts/roles.json](scripts/roles.json), prompts are in [templates](templates), and model choices, efforts, and timeouts are at the top of the runner.
+The role roster is in [scripts/roles.json](scripts/roles.json), prompts are in [templates](templates), and model assignments are in [scripts/models.json](scripts/models.json).
