@@ -1165,3 +1165,12 @@ body.recs main{padding-top:10px}
 .dback{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;padding:6px 14px;border-radius:18px;border:1px solid var(--rule-2);background:var(--paper);color:var(--ink);font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .dback.hidden{display:none}
 
+.dnote{color:var(--ink-2);font:italic 15px var(--serif);padding:10px 14px}
+.rfile .add,.rfile .del{font-size:11.5px;font-variant-numeric:tabular-nums}
+.donebox{text-align:center}
+.donebox h2{margin:14px 0 10px;font:600 38px/1.15 var(--serif);letter-spacing:-.018em}
+.donebox>p,.donebox .svnote{font:italic 18px/1.5 var(--serif);color:var(--ink-2)}
+.donecheck{font:300 44px/1 var(--serif);color:var(--pos)}
+.donecheck .squirrel{font-size:48px}
+.donebox .svactions{justify-content:center;margin-top:28px}
+.donenotes{text-align:left;font-size:15px;margin:18px auto;max-width:520px}

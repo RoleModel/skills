@@ -1,7 +1,5 @@
 /* The diagram kit's drawing styles. They read the colour tokens in tokens.css, which a host page may define itself. */
 .del{color:var(--neg)}
-.dnote{color:var(--ink-2);font:italic 15px var(--serif);padding:10px 14px}
-.rfile .add,.rfile .del{font-size:11.5px;font-variant-numeric:tabular-nums}
 .diagram{margin:0;position:relative;padding:20px 0 4px;border-top:1px solid var(--rule)}
 .dexpand{position:absolute;top:16px;right:0;z-index:1;border:0;padding:2px 4px;font-size:15px;line-height:1;color:var(--ink-3);background:none}
 .dexpand:hover{color:var(--ink)}
@@ -143,13 +141,6 @@
 .diagram.media{display:flex;flex-direction:column}
 .diagram.media .dtitle{order:1;font:500 13.5px var(--sans);color:var(--ink-3);text-align:center;margin:10px 0 0;padding:0}
 .diagram.media .dcap{order:2;align-self:center;text-align:center}
-.donebox{text-align:center}
-.donebox h2{margin:14px 0 10px;font:600 38px/1.15 var(--serif);letter-spacing:-.018em}
-.donebox>p,.donebox .svnote{font:italic 18px/1.5 var(--serif);color:var(--ink-2)}
-.donecheck{font:300 44px/1 var(--serif);color:var(--pos)}
-.donecheck .squirrel{font-size:48px}
-.donebox .svactions{justify-content:center;margin-top:28px}
-.donenotes{text-align:left;font-size:15px;margin:18px auto;max-width:520px}
 .dsvg.dmodel .dsep{stroke:var(--rule-2)}
 .dsvg.dmodel .dent{font-weight:600}
 .dsvg.dmodel .dfield text{font-size:12px}
