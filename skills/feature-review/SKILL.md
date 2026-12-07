@@ -10,6 +10,7 @@ description: >-
 allowed-tools: Bash Read Write Edit Glob Grep AskUserQuestion
 compatibility: Designed for Claude Code (or similar products). Requires the diagram-kit skill installed beside it (it draws every diagram). Posting to GitHub needs the gh CLI.
 metadata:
+  requires: [diagram-kit]
   author: rolemodel
   version: '3.15'
 license: MIT
