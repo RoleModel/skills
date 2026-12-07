@@ -526,7 +526,8 @@ if (groupsPath) {
       });
       // The steps are walked against one map of the feature that builds up as the reader goes.
       const map = (ov.diagrams || []).find((d) => d && d.section === 'connection');
-      if ((cx.steps || []).length > 1 && !map) { console.error('overview: "How it comes together" needs a map: a diagram with "section": "connection" whose parts name the steps they belong to ("step": 2)'); bad++; }
+      // A warning, not a failure, so guides written before the map existed still build.
+      if ((cx.steps || []).length > 1 && !map) console.error('overview: "How it comes together" has no map; add a diagram with "section": "connection" whose parts name the steps they belong to ("step": 2)');
       else if (map && (cx.steps || []).length > 1 && !DIAG.isStaged(map)) { console.error(`overview: the connection map "${map.title || ''}" tags no part with a step, so it can't build up; give its nodes and edges "step"`); bad++; }
     }
     const objs = (ov.shape && ov.shape.objects) || [];
