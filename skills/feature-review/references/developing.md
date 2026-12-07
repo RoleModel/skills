@@ -20,13 +20,18 @@ The page is typeset, not boxed. Keep to these when changing it:
   Source Sans 3 for the interface (header, sidebar, buttons, tables, metadata,
   tabular figures), JetBrains Mono for code and paths, ligatures off.
 - **Colour has meaning or it is ink.** One link blue; green and red for added
-  and removed (and Looks right / Concern); amber for "look here". A
+  and removed (and Looks right / Raise); amber for "look here". A
   recommendation's kind colours its top rule and label (bugs and risks red,
   questions blue, design and tests amber) until it is decided. Labels are
   sentence case in the sans, never uppercase with tracking. Words, not icons:
   no check marks, crosses or arrows in button labels. The exceptions are browser
   controls people already know as icons: settings, and the app pane's reload
   and close, each with a title and an `aria-label`.
+- **Flagged checks are the one callout.** A check flagged as a potential
+  concern gets a tinted background and an alert badge above it, so the few the agent most wants read stand out. Plain checks stay
+  plain. Don't spread the callout style to anything else.
+- **Titles are one word.** Steps and their sections are named like pages
+  (Story, Checks, Shape, Flow, Footprint), not with sentences or ledes.
 - **Run-in paragraphs** for a recommendation's parts ("Problem. ..."), numerals
   hung in the margin for the feature-overview steps, and Ignore and Add at
   the foot of each recommendation.
