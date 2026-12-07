@@ -73,4 +73,7 @@ const html = `<!doctype html>
 const dest = out || input.replace(/\.json$/i, '') + '.html';
 fs.writeFileSync(dest, html);
 console.log(dest + ' (' + diagrams.length + ' diagram' + (diagrams.length === 1 ? '' : 's') + ')');
-if (open) execFileSync('open', [dest]);
+if (open) {
+  const [cmd, args] = { darwin: ['open', [dest]], win32: ['cmd', ['/c', 'start', '', dest]] }[process.platform] || ['xdg-open', [dest]];
+  try { execFileSync(cmd, args, { stdio: 'ignore' }); } catch { console.error('could not open it; open ' + dest + ' in a browser'); }
+}
