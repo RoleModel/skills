@@ -1,6 +1,11 @@
 # Whiteboard (Excalidraw)
 
-Each slide has a **Whiteboard** row above Notes (**Open ▾**), with two modes. Both save to
+The **Whiteboard** link under the pinned note composer opens the board below
+the slide's notes; the slide's diagram stays where it is, as the exact SVG.
+The board starts from an Excalidraw copy of the diagram, or blank on a slide
+without one, and a saved drawing always opens instead. If Excalidraw can't
+load (no internet), the board says so; the diagram is unaffected. The board
+has two modes, which both save to
 the same `whiteboards/<slide>.excalidraw`, so the wrap-up reads them the same
 way.
 
@@ -9,11 +14,12 @@ way.
 An Excalidraw editor inside the slide, for drawing at the keyboard or on a
 screen share. It starts from the slide's question and diagram (boxes keep
 their status colours, arrows stay attached to their boxes), and fits it to
-the view. It saves itself shortly after each edit; opening it without
-drawing saves nothing. **Full screen ⤢** gives it the whole screen.
+the view, and follows the presenter's light or dark theme. It saves itself shortly after each edit; opening it without
+drawing saves nothing. **Full screen** gives it the whole screen.
 
-- Excalidraw loads from esm.sh the first time it's opened, so it needs an
-  internet connection then. The rest of the presenter stays offline.
+- Excalidraw loads from esm.sh the first time the board is opened, so it
+  needs an internet connection then. The rest of the presenter, and the
+  read-only diagram, stay offline.
 - While the board has focus, ← and → nudge shapes and don't change slides.
 
 ## Live session
