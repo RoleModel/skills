@@ -67,7 +67,7 @@ window. Nothing else goes on it.
   can push back on it. Allowed at any assist level, because it's the owner's
   words, never Claude's.
 - `diagram`: optional, and left out unless it earns its place (see "When to
-  draw one" in `diagrams.md`). Required on `picture`. A `diagrams.js` object;
+  draw one" in `diagrams.md`). Required on `picture`. A diagram-kit diagram;
   draw the thing the `why` points at inside it.
 - `board`: what the team writes on.
   - `stickies`: a plain list

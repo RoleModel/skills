@@ -1226,6 +1226,14 @@
   // using the product sees (screenshots, recordings) with what runs underneath, links to the groups
   // and files that do it, and carries the checks that test it.
   const gIndex = (t) => sections.findIndex((g) => g.title === t);
+  // The map: the connection diagram whose parts name their steps. It shows whole above the steps, and
+  // a small copy floats beside them, lit at the step being read (mini, below).
+  const connectionMap = () => {
+    const m = (cxSteps.length > 1 ? diagramsIn('connection').find(DIAG.isStaged) : null) || null;
+    // The map's steps are the connection steps, so its breadcrumbs carry their titles.
+    if (m && !m.stages) m.stages = cxSteps.map((st) => st.title.replace(/`/g, ''));
+    return m;
+  };
   function connectionHtml() {
     if (!CX) return '';
     const step = (st, i) => {
@@ -1285,12 +1293,14 @@
         '<div data-diags="shape"></div>' + shapeFactsHtml(sh) + departuresHtml(sh) + '</section>' +
         '<section class="ovblock"><h3>Footprint</h3>' + (sh.codebase ? '<div class="md">' + mdHtml(sh.codebase) + '</div>' : '') + landsHtml() + '</section>';
     }
-    ovv.innerHTML = '<div class="ovcol">' + h + stepFoot(step) + '</div>';
+    // Room after the foot, so the last step can scroll up to where the floating map marks it.
+    ovv.innerHTML = '<div class="ovcol' + (step === 'story' && connectionMap() ? ' mapped' : '') + '">' + h + stepFoot(step) + '</div>';
     ['feature', 'connection', 'shape'].forEach((sec) => {
       const slot = ovv.querySelector('[data-diags="' + sec + '"]');
       const list = diagramsIn(sec);
       if (slot && list.length) slot.replaceWith(figures(list));
     });
+    mini.set(connectionMap());
     cxSteps.forEach((st, i) => {
       const slot = ovv.querySelector('[data-cxvis="' + i + '"]');
       if (slot) (st.visuals || []).forEach((d) => slot.appendChild(DIAG.render(d, mdHtml)));
@@ -1298,6 +1308,50 @@
     const ct = $('ovchkct');
     if (ct) ct.textContent = checksLabel() + ' checked';
   }
+  // The minimap: the whole map, small, floating beside the steps while they're on screen, lit at
+  // the step being read. Clicking it opens the walkthrough at that step.
+  const mini = (() => {
+    const el = document.createElement('aside');
+    el.className = 'cxmini hidden';
+    el.title = 'Open the walkthrough';
+    document.body.appendChild(el);
+    let map = null, at = -1;
+    const sync = () => {
+      const list = ovv.querySelector('.cxsteps'), fig = el.querySelector('figure');
+      const show = !!(map && list && fig && document.body.dataset.view === 'story' && lightbox.classList.contains('hidden'));
+      const r = show && list.getBoundingClientRect();
+      // Shown while the steps fill a fair part of the window, not only while they cross its middle, so
+      // the first step is lit as soon as the list arrives and the last stays lit until it leaves.
+      const inView = show && r.top < window.innerHeight * 0.7 && r.bottom > window.innerHeight * 0.25;
+      el.classList.toggle('hidden', !inView);
+      if (!inView) return;
+      el.classList.toggle('gutter', (window.innerWidth - Math.min(list.closest('.ovcol').offsetWidth, window.innerWidth)) / 2 > 280);
+      // The step under a reading line a third of the way down; the first until the second reaches it,
+      // and the last once the page can't scroll any further, however short it is.
+      const items = list.querySelectorAll(':scope > .cxstep');
+      let n = items.length ? 1 : 0;
+      items.forEach((li, i) => { if (li.getBoundingClientRect().top < window.innerHeight * 0.35) n = i + 1; });
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) n = items.length;
+      if (n === at) return;
+      at = n;
+      DIAG.focus(fig, n);
+      el.querySelector('.cxminih').innerHTML = n ? '<b>' + n + '</b> of ' + cxSteps.length + ' · ' + inlineMd(cxSteps[n - 1].title) : 'The whole picture';
+    };
+    el.addEventListener('click', () => { if (map) openWalk(map, at > 0 ? at : 0); });
+    addEventListener('scroll', () => requestAnimationFrame(sync), { passive: true });
+    addEventListener('resize', sync);
+    addEventListener('hashchange', () => setTimeout(sync));
+    return {
+      set(m) {
+        map = m; at = -1;
+        el.innerHTML = '<div class="cxminih"></div>';
+        if (m) el.appendChild(DIAG.render(Object.assign({}, m, { title: null, caption: null }), mdHtml, { plain: true, big: true }));
+        sync();
+      },
+      sync,
+    };
+  })();
+
   // A check can show in the overview and on a recommendation; both share its state.
   function onCheck(b, root) {
     const kid = b.closest('.chk').dataset.k, cur = state.checks[kid] || {};
@@ -2396,45 +2450,9 @@
   // Diagrams are numbered in the order they are posted: "Diagram 2: …" in the diagrams comment, "See diagram 2" where it belongs.
   const diagramRefs = () => diagramList().reduce((m, x, i) => Object.assign(m, { [x.rid]: (m[x.rid] || []).concat(i + 1) }), {});
   const seeDiagrams = (ns) => 'See diagram' + (ns.length > 1 ? 's ' + ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1] : ' ' + ns[0]) + ' below.';
-  const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-  async function rasterize(src, w, h) {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const k = 2, c = document.createElement('canvas');
-    c.width = Math.ceil((w || img.naturalWidth) * k); c.height = Math.ceil((h || img.naturalHeight) * k);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel') || '#fff';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.scale(k, k);
-    ctx.drawImage(img, 0, 0, w || img.naturalWidth, h || img.naturalHeight);
-    return c.toDataURL('image/png');
-  }
-  async function diagramPng(d) {
-    if (d.kind === 'image') return /^data:image\/png;/.test(d.data || '') ? d.data : d.data ? rasterize(d.data) : null;
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:-20000px;top:0;width:880px;padding:16px;background:var(--panel)';
-    host.appendChild(DIAG.render(d, mdHtml));
-    document.body.appendChild(host);
-    try {
-      await nextFrame();
-      const box = host.getBoundingClientRect(), w = Math.ceil(box.width), h = Math.ceil(box.height);
-      // A clone loses shadow roots, so a raw diagram's markup is copied in as plain children.
-      const clone = host.cloneNode(true), shadows = Array.from(host.querySelectorAll('.draw')), copies = Array.from(clone.querySelectorAll('.draw'));
-      shadows.forEach((el, i) => { if (el.shadowRoot && copies[i]) copies[i].innerHTML = el.shadowRoot.innerHTML; });
-      clone.querySelectorAll('.dexpand').forEach((b) => b.remove());
-      clone.style.cssText = 'width:' + w + 'px;padding:16px;box-sizing:border-box';
-      const css = Array.from(document.querySelectorAll('style')).map((x) => x.textContent).join('\n');
-      const cs = getComputedStyle(document.documentElement);
-      const vars = Array.from(new Set(css.match(/--[\w-]+(?=\s*:)/g) || [])).map((v) => v + ':' + cs.getPropertyValue(v)).join(';');
-      const wrap = '<div xmlns="http://www.w3.org/1999/xhtml" style="' + esc(vars) + ';background:var(--panel);color:var(--text);' +
-        'font:14px -apple-system,BlinkMacSystemFont,&quot;Segoe UI&quot;,sans-serif"><style><![CDATA[' + css + ']]></style>' +
-        new XMLSerializer().serializeToString(clone) + '</div>';
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="100%" height="100%">' +
-        wrap + '</foreignObject></svg>';
-      return await rasterize('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), w, h);
-    } finally { host.remove(); }
-  }
+  // Drawn by the diagram kit, off screen with the page's own styles, then rasterized.
+  const diagramPng = (d) => DIAG.png(d, mdHtml);
+
   async function diagramPngs() {
     const out = [];
     for (const [i, { rec, d }] of diagramList().entries()) {
@@ -2502,7 +2520,7 @@
     $('steps').innerHTML = STEPS.map((st, i) => {
       const r = railState(st.id);
       return (st.sep ? '<li class="sep" aria-hidden="true"></li>' : '') + '<li class="' + [st.id === v ? 'on' : '', r.done ? 'done' : '', r.bad ? 'bad' : ''].join(' ') + '">' +
-        '<button type="button" data-step="' + st.id + '" title="' + st.label + ' (' + (i + 1) + ')"><span class="rn">' + (i + 1) + '</span>' +
+        '<button type="button" data-goto="' + st.id + '" title="' + st.label + ' (' + (i + 1) + ')"><span class="rn">' + (i + 1) + '</span>' +
         '<span class="rl">' + st.label + '</span>' + (r.text ? '<span class="rs">' + esc(r.text) + '</span>' : '') + '</button></li>';
     }).join('');
   }
@@ -2615,8 +2633,8 @@
     // A group link from the story opens the Recommendations at that group's gist.
     const rg = e.target.closest('[data-rg]');
     if (rg) { e.preventDefault(); focusGroup(+rg.dataset.rg); goStep('recs'); return; }
-    const b = e.target.closest('[data-step]');
-    if (b) { e.preventDefault(); goStep(b.dataset.step); return; }
+    const b = e.target.closest('[data-goto]');
+    if (b) { e.preventDefault(); goStep(b.dataset.goto); return; }
     const ac = e.target.closest('[data-across]');
     if (ac) { e.preventDefault(); stepAcross(+ac.dataset.across); }
   });
@@ -2659,20 +2677,41 @@
     gi = (i + gallery.length) % gallery.length;
     const it = gallery[gi], nav = gallery.length > 1 ? '<button type="button" class="lbnav prev" title="Previous (←)">&#8249;</button>' +
       '<button type="button" class="lbnav next" title="Next (→)">&#8250;</button><div class="lbcount">' + (gi + 1) + ' / ' + gallery.length + '</div>' : '';
+    walking = null;
     if (it.img) {
       lightbox.className = '';
       lightbox.innerHTML = nav;
-      lightbox.prepend(it.img.cloneNode());
+      // A marked screenshot opens with its marks.
+      const stage = it.img.closest('.dstage');
+      lightbox.prepend(stage ? stage.cloneNode(true) : it.img.cloneNode());
       return;
     }
     const panel = document.createElement('div');
     panel.className = 'lbpanel';
     panel.innerHTML = '<button type="button" class="lbclose" title="Close (Esc)">&times;</button>';
-    panel.appendChild(DIAG.render(it.host.diag, it.fig && it.fig.md, { big: true }));
-    lightbox.className = 'lbdiag';
+    // A diagram that builds opens as its walkthrough, at the step it was showing.
+    const builds = DIAG.isStaged(it.host.diag) && DIAG.stagesOf(it.host.diag).length;
+    if (builds) panel.appendChild(walking = DIAG.walk(it.host.diag, (it.fig && it.fig.md) || mdHtml, +((it.fig || it.host).dataset.at || 0)));
+    else panel.appendChild(DIAG.render(it.host.diag, it.fig && it.fig.md, { big: true }));
+    lightbox.className = builds ? 'lbdiag lbwalk' : 'lbdiag';
     lightbox.innerHTML = nav;
     lightbox.prepend(panel);
     fitBig(panel);
+  }
+  // A diagram that builds opens as a walkthrough: breadcrumbs above, previous and next below.
+  let walking = null;
+  function openWalk(d, n) {
+    gallery = [];
+    const panel = document.createElement('div');
+    panel.className = 'lbpanel';
+    panel.innerHTML = '<button type="button" class="lbclose" title="Close (Esc)">&times;</button>';
+    walking = DIAG.walk(d, mdHtml, n);
+    panel.appendChild(walking);
+    lightbox.className = 'lbdiag lbwalk';
+    lightbox.innerHTML = '';
+    lightbox.appendChild(panel);
+    fitBig(panel);
+    mini.sync();
   }
   const openGallery = (el, match) => {
     gallery = galleryOf(el);
@@ -2692,7 +2731,89 @@
       openGallery(ex, (x) => x.host === host);
     } else if (e.target.closest('#lightbox') && (!lightbox.classList.contains('lbdiag') || e.target === lightbox || e.target.closest('.lbclose'))) {
       lightbox.className = 'hidden';
+      mini.sync();
     }
+  });
+
+  // Links between diagrams. A part with `link` ("diagram-id" or "diagram-id#part-id") opens the
+  // diagram with that id: on this page if it's here, otherwise on the step it lives on. The part it
+  // names flashes, and a Back button returns to the spot the link was clicked from.
+  const diagramHome = (() => {
+    const home = new Map(), put = (d, where) => { if (d && d.id && !home.has(d.id)) home.set(d.id, where); };
+    ((OV && OV.diagrams) || []).forEach((d) => {
+      const sec = d.section || (d.group ? null : 'feature');
+      if (d.group) put(d, { step: 'recs', gi: sections.findIndex((g) => g.title === d.group) });
+      else put(d, { step: sec === 'shape' ? 'shape' : sec === 'recs' ? 'recs' : 'story' });
+    });
+    cxSteps.forEach((st) => (st.visuals || []).forEach((d) => put(d, { step: 'story' })));
+    (GUIDE.groups || []).forEach((g) => (g.visuals || []).forEach((d) => put(d, { step: 'recs', gi: sections.findIndex((x) => x.title === g.title) })));
+    return home;
+  })();
+  const shown = (el) => !!(el && el.getClientRects().length);
+  const findDiagram = (id) => Array.from(document.querySelectorAll('figure.diagram')).find((f) => f.dataset.did === id && shown(f));
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button'; backBtn.className = 'dback hidden';
+  document.body.appendChild(backBtn);
+  let backTo = null;
+  backBtn.addEventListener('click', () => {
+    const b = backTo;
+    backTo = null; backBtn.classList.add('hidden');
+    if (!b) return;
+    const land = () => window.scrollTo(0, b.y);
+    if (document.body.dataset.view === b.step) land(); else { goStep(b.step); setTimeout(land, 60); }
+  });
+  function land(fig, part) {
+    window.scrollTo(0, fig.getBoundingClientRect().top + window.scrollY - hdr.offsetHeight - 16);
+    // Show the whole picture, so a part a later step would hide is there to land on.
+    if (fig.go) fig.go(0);
+    const roots = [fig].concat(Array.from(fig.querySelectorAll('.draw')).map((h) => h.shadowRoot).filter(Boolean));
+    const el = part && roots.map((r) => r.querySelector('[data-part="' + CSS.escape(part) + '"], [data-id="' + CSS.escape(part) + '"]')).find(Boolean);
+    const target = el || fig;
+    target.classList.remove('dlanded'); void target.getBoundingClientRect(); target.classList.add('dlanded');
+    setTimeout(() => target.classList.remove('dlanded'), 1900);
+  }
+  function followLink(link, from) {
+    const [id, part] = link.split('#');
+    const title = (from && from.closest('figure.diagram') && from.closest('figure.diagram').diag && from.closest('figure.diagram').diag.title) || 'the diagram';
+    backTo = { step: document.body.dataset.view, y: window.scrollY };
+    backBtn.textContent = '← Back to ' + title;
+    backBtn.classList.remove('hidden');
+    if (!lightbox.classList.contains('hidden')) { lightbox.className = 'hidden'; mini.sync(); }
+    let fig = findDiagram(id);
+    if (fig) return land(fig, part);
+    const home = diagramHome.get(id);
+    if (!home) return;
+    if (home.gi >= 0) focusGroup(home.gi);
+    goStep(home.step);
+    setTimeout(() => { fig = findDiagram(id); if (fig) land(fig, part); }, 60);
+  }
+  // Clicks inside a sketch land on its shadow host, so look along the composed path for the link.
+  document.addEventListener('click', (e) => {
+    // The innermost of a link and a journey's next-screen mark wins: a button on a linked screen
+    // still clicks through to the next screen.
+    const el = e.composedPath().find((n) => n.dataset && (n.dataset.link || n.dataset.next != null));
+    if (!el || !el.dataset.link) return;
+    e.preventDefault(); e.stopPropagation();
+    followLink(el.dataset.link, el.closest ? el.closest('figure.diagram') || el : el);
+  }, true);
+  document.addEventListener('pointerover', (e) => {
+    const el = e.composedPath().find((n) => n.dataset && n.dataset.link);
+    if (!el || el.title) return;
+    const [id] = el.dataset.link.split('#');
+    const d = diagrams.concat(cxSteps.flatMap((st) => st.visuals || [])).find((x) => x.id === id);
+    el.setAttribute('title', 'Open ' + ((d && d.title) || id));
+  });
+
+  // Hovering a box or a line traces it (DIAG.trace): what it connects to lights up, the rest quiets.
+  document.addEventListener('pointerover', (e) => {
+    const svg = e.target.closest && e.target.closest('.dsvg');
+    if (!svg) return;
+    const n = e.target.closest('.dn[data-id]'), l = !n && e.target.closest('[data-from]');
+    DIAG.trace(svg, n ? { id: n.dataset.id } : l ? { from: l.dataset.from, to: l.dataset.to, label: (l.dataset.el || '').split(': ').slice(1).join(': ') } : null);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const svg = e.target.closest && e.target.closest('.dsvg');
+    if (svg && !(e.relatedTarget && svg.contains(e.relatedTarget))) DIAG.trace(svg, null);
   });
 
   files.forEach(renderFile);
@@ -2757,7 +2878,7 @@
   // --- keyboard -------------------------------------------------------------
   const KEYS = [['v', 'Toggle Viewed on the current file'], ['x', 'Collapse or expand the current file'],
     ['n / p', 'Next / previous comment or thread'], ['/', 'Filter files'], ['s', 'Split or unified view'],
-    ['w', 'Show or hide whitespace changes'], ['a / i', 'Add or ignore the recommendation in view'], ['j / k', 'Next / previous, through every step and each recommendation (also → / ←); files in Code'], ['c', 'Open the code, or go back to where you were'], ['1 – ' + STEPS.length, STEPS.map((x) => x.label).join(', ')], ['← / →', 'Previous / next image or diagram, when one is open'], ['a / i', 'In the popped-out app: Looks right (and on to the next check) or Concern'], ['j / k', 'In the popped-out app: next / previous check'], ['?', 'This help'], ['Esc', 'Close this help']];
+    ['w', 'Show or hide whitespace changes'], ['a / i', 'Add or ignore the recommendation in view'], ['j / k', 'Next / previous, through every step and each recommendation (also → / ←); files in Code'], ['c', 'Open the code, or go back to where you were'], ['1 – ' + STEPS.length, STEPS.map((x) => x.label).join(', ')], ['← / →', 'Previous / next image or diagram, when one is open; through its steps first, if it builds'], ['a / i', 'In the popped-out app: Looks right (and on to the next check) or Concern'], ['j / k', 'In the popped-out app: next / previous check'], ['?', 'This help'], ['Esc', 'Close this help']];
   const help = document.createElement('div');
   help.id = 'keyhelp'; help.className = 'hidden';
   help.innerHTML = '<div class="kbox"><h3>Keyboard shortcuts</h3><table>' +
@@ -2801,9 +2922,16 @@
     if (e.key === '?') { toggleKeys(); e.preventDefault(); return; }
     if (e.key === 'Escape') {
       // Help and the lightbox sit on top, so they close first; then the popped-out app.
-      if (!help.classList.contains('hidden') || !lightbox.classList.contains('hidden')) { toggleKeys(false); lightbox.className = 'hidden'; }
+      if (!help.classList.contains('hidden') || !lightbox.classList.contains('hidden')) { toggleKeys(false); lightbox.className = 'hidden'; mini.sync(); }
       else if (appPopped()) $('apppane').querySelector('[data-app="close"]').click();
       return;
+    }
+    // In a walkthrough the arrows step through the diagram first; past its last step (or before its
+    // first) they move on to the next picture in the gallery.
+    if (lightbox.classList.contains('lbwalk') && walking && ['ArrowLeft', 'ArrowRight', 'j', 'k'].includes(e.key)) {
+      const dir = e.key === 'ArrowRight' || e.key === 'j' ? 1 : -1;
+      if (!walking.step(dir) && gallery.length > 1) showItem(gi + dir);
+      e.preventDefault(); return;
     }
     if (!lightbox.classList.contains('hidden') && gallery.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       showItem(gi + (e.key === 'ArrowRight' ? 1 : -1)); e.preventDefault(); return;

@@ -222,12 +222,14 @@ and whether the code is better or worse arranged afterwards.
 - **`areas`**: optional `{label, prefix}` buckets for the "Where the change
   lands" bars. Without them, files are bucketed by their first three directories.
 
-**Always draw the shape.** Every overview gets one `structure` diagram with
-`"section": "shape"` that maps the change. Put the objects it touches in their
-layers and mark each one `new`, `changed` or `removed`. Add the untouched
-neighbours they talk to as `same` for context, and mark the edges the same way.
-It is the most useful picture on the page, because it shows at a glance what
-was added and what changed. Skip it only when the change touches no code
+**Always draw the shape.** Every overview gets at least one diagram with
+`"section": "shape"` that maps the change, marking each part `new`, `changed`
+or `removed`, with the untouched neighbours they talk to as `same` for
+context. Pick the form that fits the change: usually a `structure` with the
+objects in their layers, but a `model` when the change is mostly to the data,
+a `sequence` when it's about who calls whom, or a sketch when none of those
+fit. It is the most useful picture on the page, because it shows at a glance
+what was added and what changed. Skip it only when the change touches no code
 structure at all (copy, config, a dependency bump), and say so in the report.
 
 The page adds two computed blocks under the shape, from git, that you don't
@@ -237,6 +239,9 @@ by growth, with a badge when a file crosses 400 lines). Use them: if the
 numbers show a file doubling, `codebase` should say why that's fine or not.
 
 ## Diagrams
+
+The `diagram-kit` skill draws these; its `references/format.md` is the full
+reference for every kind. What follows is how a review uses them.
 
 **Draw the picture that's missing.** Wherever a reader would have to build an
 image in their head from your words, draw it for them instead. There is no
@@ -287,6 +292,105 @@ Screenshots and screen recordings are diagrams too: `{"kind": "image" | "video",
 "src": "<file>"}`, inlined by the build. Use them for any UI change. Format,
 limits and how to capture them: `references/recommendations.md`.
 
+### Parts: steps, pins and marks
+
+Every part of a diagram (a node or edge, an actor or message, a table row, a
+timeline event, a mark) can carry:
+
+- `step`: the connection step it belongs to (a number, or a list). See the map
+  below.
+- `pin`: a number drawn on the part, so prose can say "the button at ②".
+- `status`: `new`, `changed`, `removed` or `same`, on every kind, with one
+  legend.
+
+Hovering a box traces it: its lines and neighbours light up, and a line under
+the picture names it, its `note`, and
+what it connects to. Hovering a line lights its two ends. The build fails on a
+step that doesn't exist.
+
+**Marks** go on an `image`, `video`, `html` or `svg` diagram:
+`"marks": [{ "x": 38, "y": 42, "w": 22, "h": 6, "status": "new", "pin": 1, "label": "Organization: new" }]`.
+`x`, `y`, `w` and `h` are percent of the picture; leave out `w` and `h` for a
+point. Ring the part that matters with a mark instead of drawing a box into the
+screenshot. Marks stay on when the picture opens full size. On an `html` or
+`svg` sketch, a mark can name its target instead of coordinates,
+`{ "at": ".ui-select", "pin": 1, "label": "New" }`, and is placed around that
+element. In a sketch, any element can also carry `data-step="2"` directly.
+
+Keep diagrams about the product, not the code: what a person sees, does and
+what happens to their data. Code belongs in the Shape step and the groups.
+
+### Diagrams that build
+
+Any diagram whose parts carry `step` builds: it shows whole, with its steps as
+breadcrumbs under it, and moves through them in place. At each step that step's
+parts draw in, earlier ones stay faint and later ones are hidden. Its expand
+button opens a full-screen walkthrough with the breadcrumbs above and Previous
+and Next below; the arrow keys and the scroll wheel move through it too. Name
+the steps with `"stages": ["Today", "Review is added", ...]`; without them
+they read "Step 1", "Step 2". Use it to tell a change in order: what exists
+today, then each thing the change adds.
+
+### The map: required for "How it comes together"
+
+With two or more connection steps, give one diagram `"section": "connection"`
+whose parts name their steps; its stages are the steps' titles. It shows whole
+above the steps, and a small copy floats beside the steps while they're on
+screen, lit at the step being read. Clicking it opens the walkthrough at that
+step. An edge with no `step` appears with the
+later of its two ends; a part with no step is context, always faint. The build
+fails without a map, or with one that tags no part.
+
+Draw the feature end to end in product language, in whatever form fits: a
+`flow`, a `structure` with a layer per place the person goes, a `journey` of
+the screens, or a sketch. Tag every node with the
+first step it matters in.
+
+```json
+{ "kind": "flow", "section": "connection", "title": "Starting a project for a company",
+  "nodes": [
+    { "id": "open", "label": "Opens New Project", "shape": "start", "step": 1 },
+    { "id": "pick", "label": "Picks the company", "status": "new", "step": 2, "pin": 1 },
+    { "id": "many", "label": "In more than one?", "shape": "decision", "step": 2 },
+    { "id": "save", "label": "Project saved to that company", "status": "changed", "step": 3 },
+    { "id": "done", "label": "Sees it in the list", "shape": "end", "step": 3 }
+  ],
+  "edges": [["open", "many"], ["many", "pick", "yes"], ["many", "save", "no"], ["pick", "save"], ["save", "done"]] }
+```
+
+### `flow`: steps and decisions
+
+`nodes` with an optional `shape` (`step`, the default; `decision`, a diamond;
+`start` and `end`, pills) and `edges` as in `structure`. There are no layers:
+each node is placed by its longest path from a start, so the flow reads top to
+bottom, and an edge back to an earlier node (a retry, "back to edit") climbs
+instead of tangling the order.
+
+### `states`: a state machine
+
+`states` (strings or `{ id, label, status, initial, final }`) and
+`transitions` (`[from, to, label, status]`), laid out like a flow with each
+state as a pill. Mark a new state or transition `new`, and one that goes away
+`removed`.
+
+```json
+{ "kind": "states", "title": "A project's status",
+  "states": [{ "id": "draft", "label": "Draft", "initial": true }, { "id": "review", "label": "In review", "status": "new" }, "Active", { "id": "closed", "label": "Closed", "final": true }],
+  "transitions": [["draft", "review", "submit", "new"], ["review", "Active", "approve", "new"], ["review", "draft", "send back", "new"], ["draft", "Active", "publish", "removed"], ["Active", "closed", "close"]] }
+```
+
+### `table`: a matrix with changes marked
+
+`columns` and `rows`; a row is a list of cells or `{ "cells": [...], "status" }`,
+and a cell is a value or `{ "v": "Edit", "was": "View", "status": "changed" }`.
+The first cell heads its row. For who can do what, prices by plan, settings by
+environment.
+
+### `timeline`: events in order
+
+`events`: strings or `{ "label", "at", "note", "status", "pin" }`, along a line
+left to right. For what happens on save, a job's retries, a rollout.
+
 ### `structure`: objects in layers
 
 The `code-shape` format. Layers run top to bottom in the order given; nodes
@@ -304,9 +408,23 @@ are boxes, edges are arrows. Keep it under about 15 nodes.
   "edges": [["ed", "rh", "rotate"], ["rh", "rot", "uses", "new"], { "from": "ed", "to": "old", "status": "removed" }] }
 ```
 
+**Keep it readable.** A structure diagram shows how a reviewer should read the
+change, not every dependency. Keep every box the change adds, changes or
+removes, but draw only the lines that explain how they fit: aim for fewer
+lines than boxes. When several paths run through the same layers (each screen
+reaching its own controller, policy and model), give each path a `step` so the
+diagram builds one path at a time instead of showing a web. A line that skips a
+layer usually means a box is in the wrong layer. The build warns when a diagram
+has many more lines than boxes, or several lines that skip layers.
+
 `status` on nodes and edges is `new` (green), `changed` (amber), `removed`
-(red, dashed) or `same` (default). Drawing removed and new parts in one
-diagram is usually the clearest way to show a shape change.
+(red, dashed) or `same` (default), shown as a dot in the box. Drawing removed
+and new parts in one diagram is usually the clearest way to show a shape
+change. Lines are routed, not curved: each runs across the gap between two
+layers on its own track, and a line that skips a layer drops through a clear
+lane between that layer's boxes. Lines meeting at a box join into one trunk
+with one arrowhead, and each box is placed under the boxes it connects to. Order nodes in a layer roughly as you'd like
+them; the layout reorders them to cut crossings.
 
 ### `sequence`: who calls whom, in order
 
@@ -328,8 +446,58 @@ loop; `divider` separates phases.
 ### `compare`: before and after
 
 `{ "kind": "compare", "before": <diagram>, "after": <diagram> }`, side by side.
-Each side is any other kind, and its `title` replaces the "Before"/"After"
-label.
+Each side is any other kind, its `title` replaces the "Before"/"After"
+label, and each side expands on its own. If a change is better told in steps
+than as two states, draw one diagram that builds instead.
+
+### `model`: records and what they point at
+
+For a migration or a new table: each record a card of its fields, and a line
+from each reference field to the record it points at. Records others point at
+stand on the left.
+
+```json
+{ "kind": "model", "title": "Projects now belong to a company", "entities": [
+  { "id": "company", "label": "Company", "status": "new",
+    "fields": [{ "name": "id", "key": "pk", "type": "bigint" }, { "name": "name", "type": "string" }] },
+  { "id": "project", "label": "Project", "status": "changed", "fields": [
+    { "name": "company_id", "to": "company", "status": "new" },
+    { "name": "visibility", "type": "enum", "was": "boolean", "status": "changed" },
+    { "name": "user_id", "type": "bigint", "status": "removed" } ] }
+] }
+```
+
+A field takes `type`, `key: "pk"`, `to` (the record it points at, which draws
+the line), `was` (its old type, struck through) and `status`. `links` adds a
+line between two records with no field behind it. Show the fields a reviewer
+needs, not every column.
+
+### `journey`: the screens a person moves through
+
+A storyboard: sketched screens left to right, each arrow saying what the
+person does to reach the next. Better than a flow when the change is to what
+people see.
+
+```json
+{ "kind": "journey", "title": "Starting a project in a second company", "screens": [
+  { "title": "Projects", "then": "clicks New project", "html": "<div class='screen'><div class='body'>…</div></div>" },
+  { "title": "New project", "status": "new", "then": "picks Acme, saves", "html": "…" },
+  { "title": "Warehouse", "status": "changed", "note": "The company shows under the title.", "html": "…" }
+] }
+```
+
+Each screen's `html` uses the sketch classes below. `then` labels the arrow to
+the next screen; `width` (default 230) sizes a screen; `step` makes it build.
+
+To make it clickable, give screens an `id` and mark an element in a screen's
+sketch with `data-next="<screen id>"` (the button the person presses). The
+marked parts are outlined; clicking one shows that screen on its own, larger.
+Its screens are then its steps: breadcrumbs under it name each screen, with
+All screens first, and follow the clicks, and the arrow keys and the
+walkthrough move through them too (so leave out `step` and `stages`). Nothing runs: it only moves between the screens
+you drew, so it shows the path, not behaviour the code may not have. Use it
+when the app couldn't be recorded or the path spans several screens; a
+recording of the real app is better when there is one.
 
 ### `html` and `svg`: anything else
 
@@ -358,9 +526,50 @@ Ready-made classes:
     `.ghost` colour the dot).
   - `.meter`: a three-column grid of label, `<i style="--v:40%">` bar, value,
     for amounts before and after.
-- SVG: strokes `.s-new`, `.s-old` (red dashed), `.s-changed`, `.s-muted`,
-  `.s-accent`; fills `.f-new`, `.f-old`, `.f-panel`, `.f-accent`. Text is
-  already themed. Give the `<svg>` a `viewBox` and it scales to fit.
+- More of the app:
+  - Frames: `.screen.browser` (its `.bar` shows `data-url`), `.phone` with a
+    `.body` (set `--w`, `--h`).
+  - Controls: `.ui-select`, `.ui-check`, `.ui-radio`, `.ui-toggle` (add `.on`),
+    `.ui-tabs` and `.ui-nav` (children, one `.on`), `.ui-menu`, `.ui-chip`,
+    `.ui-avatar`, `.ui-badge`.
+  - Content: `.ui-card`, `.ui-empty`, `.ui-banner`, `.ui-toast` (`.new`,
+    `.removed`), `.ui-table` (rows take `.new`, `.removed`, `.changed`).
+  - Overlays: `.scrim` around a `.modal`; `.click` puts a pointer on an
+    element, `.cursor` is a pointer on its own.
+- Forms, navigation and mail:
+  - Forms and feedback: `.ui-field` (a label over a control; `.error` with a
+    `.ui-error` line, or a `.ui-hint`), `.ui-textarea`, `.ui-search`,
+    `.ui-date`, `.ui-upload`, `.ui-slider` and `.ui-progress` (set `--v`),
+    `.ui-spinner`, `.ui-skeleton` (set `--w`, `--h`), `.ui-tooltip`.
+  - Navigation and layout: `.ui-crumbs`, `.ui-pager` and `.ui-stepper`
+    (children; one `.on`, earlier ones `.done`), `.ui-header` (a `.title` and
+    actions), `.ui-app` (a `.ui-nav` beside the main area), `.ui-drawer`,
+    `.ui-list` (rows take `.new`, `.removed`, `.changed`, `.on`), `.ui-link`,
+    `.ui-kbd`, `.ui-bars` (`<i style="--v:40%">` bars).
+  - `.email` with a `.head` (label and value pairs) and a `.body`.
+- Data, as a person would see it:
+  - `.record` with a `.title` and `<div><span>Label</span><span>value</span></div>`
+    rows (`.new`, `.removed`, `.changed`).
+  - `.flow` (`.flow.v` vertical) draws arrows between its children; `.state` is
+    a state pill, so a `.flow` of `.state`s is a small state machine.
+  - `.split`: two children labelled Before and After.
+- SVG, for drawing by hand:
+  - Strokes `.s-new`, `.s-old` (red dashed), `.s-changed`, `.s-muted`,
+    `.s-accent`, and styles `.s-thick`, `.s-dash`, `.s-dot`; `.ghost` fades.
+    A bare `<line>` or `<polyline>` is drawn in the muted colour.
+  - Fills `.f-new`, `.f-old`, `.f-panel`, `.f-accent`, `.f-hatch` (an area
+    that's gone or not allowed) and `.f-grid` (a background grid).
+  - Arrows: `.to` (a head at the end), `.both`, `.move` (a dashed accent arrow
+    for something that moved); add a stroke class to colour the head.
+    `.dim` is a measurement with end ticks.
+  - Points: `.pt` (a dot; `.new`, `.old`, `.accent`), `.handle` (a square
+    grip), `.origin` (draw a circle and two short lines with it for a
+    crosshair).
+  - Text is themed; `.lbl` gives a label a halo so it reads over lines
+    (`.new`, `.old`, `.accent`), `.mono` for numbers.
+  - Give the `<svg>` a `viewBox`; it is drawn at the viewBox's width (so
+    12px text stays 12px) and shrinks to fit a narrow window. Size the
+    viewBox to the size it should show at, around 500–800 wide.
 
 ```json
 { "kind": "svg", "title": "Shape rotated 90°", "group": "The rotation fix",
@@ -383,6 +592,17 @@ A record before and after, and a timeline:
 { "kind": "html", "title": "What a re-sync does to an order",
   "html": "<div class='grid'><table><tr><th>status</th><td>shipped</td></tr><tr><th>synced_at</th><td class='cross'>2 days ago</td></tr></table><table><tr><th>status</th><td>shipped</td></tr><tr><th>synced_at</th><td class='add'>now</td></tr></table></div><div class='timeline' style='margin-top:12px'><div>Webhook arrives</div><div class='new'>Lock the order</div><div>Update</div><div class='ghost'>Email (skipped)</div></div>" }
 ```
+
+### Linking diagrams
+
+Give a diagram an `id`, and any part of another diagram can open it: add
+`"link": "data"` to a node, record, field, screen, row or event, or
+`data-link="data"` to an element in a sketch. `"link": "data#project"` also
+flashes the part with the id `project` (a node's or record's `id`, a screen's
+`id`, or `data-id` in a sketch). The target can be on another step of the page;
+a Back button returns to where the reader clicked. Link pictures that explain
+each other: a step in the flow to the screen it shows, a screen to the records
+it saves. The build fails on a link to an id that doesn't exist.
 
 ## Checking it
 

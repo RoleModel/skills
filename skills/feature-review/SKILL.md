@@ -8,10 +8,11 @@ description: >-
   "review PR #123", "review this commit", "review the feature in PR #123",
   "re-review PR #123", "they addressed my comments on #123".
 allowed-tools: Bash Read Write Edit Glob Grep AskUserQuestion
-compatibility: Designed for Claude Code (or similar products). Posting to GitHub needs the gh CLI.
+compatibility: Designed for Claude Code (or similar products). Requires the diagram-kit skill installed beside it (it draws every diagram). Posting to GitHub needs the gh CLI.
 metadata:
+  requires: [diagram-kit]
   author: rolemodel
-  version: '3.14'
+  version: '3.15'
 license: MIT
 ---
 
@@ -189,17 +190,25 @@ and the recommendations.
   end-to-end summary, then the flow step by step: each step is what the user
   sees or does (with screenshots or recordings) and links the groups that do
   it; its checks show with it on the Checks step. Make it as visual as you can.
+  With two or more steps it needs a **map**: one `"section": "connection"`
+  diagram whose parts name their `step`; a small copy floats beside the steps,
+  lit at the one being read, and opens as a step-by-step walkthrough
+  (`references/overview.md`, "The map").
+  Ring the parts of screenshots that matter with `marks`.
 - **The shape**: the shape of this change (layers, objects, new dependencies,
   departures from the architecture instructions) and how it moves the shape
-  of the codebase as a whole, always with a `structure` diagram that marks
-  what was added, changed and removed. Under it the page adds two computed
+  of the codebase as a whole, always with a picture of it that marks what was
+  added, changed and removed (often a `structure`; a `model` for a schema
+  change, a `sequence` when the change is about who calls whom). Under it the page adds two computed
   blocks, from git: lines changed per area, and every touched file's length
   before and after.
 
 Diagrams go in either part, on a group's gist, and on recommendations. Draw
-the picture that's missing, in whatever form fits: `structure` and `sequence`
-are shortcuts, and hand-written `html`/`svg` (with a small sketching kit for
-mock screens, notes, timelines and bars) covers everything else. Full format, guidance and examples:
+the picture that's missing, in whatever form fits: `structure`, `sequence`,
+`model` (records and their fields, for a migration) and `journey` (sketched
+screens in order, for a UI change) are shortcuts, and hand-written
+`html`/`svg` (with a sketching kit for mock screens, forms, notes, timelines
+and bars) covers everything else. Full format, guidance and examples:
 `references/overview.md`. Without an overview the page opens on the code, and
 the Overview step shows only the computed shape.
 
@@ -354,7 +363,7 @@ submit page is their approval step.
 - `scripts/submit-review.cjs`: posts a review JSON through `gh`; `saveReview` writes the Markdown and JSON.
 - `scripts/lib/events.cjs`: the optional event log and `FEATURE_REVIEW_NO_OPEN` check.
 - `scripts/lib/diff-parse.cjs`: the one diff parser, used by all three and inlined into the page.
-- `scripts/page/`: `style.css`, `highlight.js`, `markdown.js`, `diagrams.js`, `app.js`, inlined into every page.
+- `scripts/page/`: `style.css`, `highlight.js`, `markdown.js`, `app.js`, inlined into every page, with `diagrams.js` and `diagrams.css` from the `diagram-kit` skill (found by `scripts/lib/diagram-kit.cjs`; the build stops if it is missing).
 - `scripts/page/img/shipit.png`: GitHub's `:shipit:` squirrel (75 px, from github.githubassets.com), inlined as a CSS variable for the Ship it button and the done screen.
 - `scripts/page/fonts/`: Source Serif 4, Source Sans 3 and JetBrains Mono (latin subsets, SIL OFL 1.1), inlined into every page as base64. Each file carries its copyright notice and the licence text in its own metadata, so pages that embed them stay licensed.
 - `references/overview.md`: the overview format (feature, checks, shape, diagrams) and how to write it.

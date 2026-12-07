@@ -101,7 +101,7 @@ to run a review.
   and grows in height, with its legend in a column under it, never beside
   it), and a hand-written one, which has no viewBox, is measured and given a
   CSS `zoom` to fit (`fitBig`, rerun on resize).
-- **Diagram layout never measures the DOM.** `diagrams.js` sizes boxes from
+- **Diagram layout never measures the DOM.** `diagrams.js` (in the `diagram-kit` skill) sizes boxes from
   label length with fixed arithmetic, so it renders the same in every
   browser. Nodes in one row can differ in height (a `sub` line), so code that
   asks "same row?" must compare `n.row`, not `y`.

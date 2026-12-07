@@ -12,8 +12,9 @@ description: >
   "pre-build session", "let's talk this card through with <teammate>", "get a
   second set of eyes on this before I build it", "validate the approach with
   the team", or "walk my teammate through this card".
-compatibility: Designed for Claude Code. Needs Linear MCP tools and python3 (for serve.py). Uses a browser pane and Granola tools when available. The presenter works offline.
+compatibility: Designed for Claude Code. Needs Linear MCP tools, python3 (for serve.py) and the diagram-kit skill installed beside it (serve.py stops if it is missing). Uses a browser pane and Granola tools when available. The presenter works offline.
 metadata:
+  requires: [diagram-kit]
   triggers: "prebuild, pre-build, second set of eyes, talk through a card, validate the approach, scope review, before building, pair on planning"
 ---
 
