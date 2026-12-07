@@ -24,7 +24,9 @@ The runner requires Node.js, Git, and authenticated `claude` and `codex` CLIs wi
 
 4. **Wait for it.** Use your harness's background command and wait tools if available. Otherwise call `node "$R" wait --timeout 45` and retry while it exits with code 2. The review usually takes 10 to 30 minutes.
 
-5. **Relay the report.** Share the report from `wait` as printed, including its screenshot and video links, any failure message, and the live view URL. The dashboard stays up for two hours after the review finishes. Stop the process to close it sooner.
+5. **Relay the report.** Present the deduplicated findings as a numbered list, with a separate **Quick Tidies** section for small, worthwhile fixes. Give each finding a bold one-line opener, the originating PR when known, and 50–80 words total. Use bold **Risk**, **Fix**, and **Take** labels to explain the practical risk, rough fix size, and what you’d do. Include the live view and relevant evidence links, and flag any gaps in review coverage.
+
+To continue a partial or failed run after the problem is cleared, use `node "$R" resume`, then wait as above. It uses the previous base and checks that the diff still matches. It reuses completed stages with the same inputs.
 
 ## Posting findings
 
@@ -45,6 +47,7 @@ The new `import type { Edge }` sits between the class JSDoc and the class, so ed
 - The diff includes staged, unstaged, and eligible untracked files and is shared with both model providers. Check for secrets or files outside the review scope before starting.
 - Validators run with network access so they can reach a local app server and a headless browser for evidence. Screenshots and videos are saved in the run's `evidence` folder.
 - `wait` exit code 2 means the run is still in progress. The run's diff, prompts, raw output, and report are saved under the Git directory at the printed `Run dir` path.
+- The dashboard stays up for two hours after the review finishes. Stop the runner to close it sooner.
 - When installing the skill, copy the entire folder so the runner can find its dashboard, roles, and prompts.
 
 The role roster is in [scripts/roles.json](scripts/roles.json), prompts are in [templates](templates), and model choices, efforts, and timeouts are at the top of the runner.

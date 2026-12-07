@@ -3,6 +3,7 @@
 //
 //   node runner.mjs preflight [--base <ref>]   check there is a diff to review; prints branch, base, size
 //   node runner.mjs start [--base <ref>]       run the pipeline and serve the live view
+//   node runner.mjs resume                    continue the latest incomplete run on the same diff
 //   node runner.mjs wait [--timeout <sec>]     block until the latest run in this repo finishes, print the report
 //   node runner.mjs status                     print the latest run's phase and URL
 //
@@ -12,10 +13,12 @@
 // Sonnet dedupes into the final report.
 
 import { spawn, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import os from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +48,7 @@ const SEVERITY_ORDER = { high: 0, med: 1, low: 2 };
 // as a behavior note (the behavior changed without introducing a meaningful regression).
 const SOL_ONLY_VERDICTS = ['low_risk', 'tidy', 'behavior_note'];
 const EVIDENCE_EXTENSIONS = /\.(png|jpe?g|gif|webp|webm|mp4|mov)$/i;
+const END_PHASES = ['done', 'partial', 'failed'];
 
 // ---- small helpers --------------------------------------------------------------------------
 function arg(name, fallback = null) {
@@ -53,7 +57,8 @@ function arg(name, fallback = null) {
 }
 
 function git(args, opts = {}) {
-  return execFileSync('git', args, { cwd: opts.cwd || process.cwd(), encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const output = execFileSync('git', args, { cwd: opts.cwd || process.cwd(), encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  return opts.keepWhitespace ? output.replace(/\n$/, '') : output.trim();
 }
 
 function gitOk(args) {
@@ -78,6 +83,10 @@ function fill(template, vars) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, k) => (k in vars ? String(vars[k]) : ''));
 }
 
+function checkpointKey(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
 function readPrompt(name) {
   return fs.readFileSync(path.join(SCRIPT_DIR, '..', 'templates', `${name}.md`), 'utf8');
 }
@@ -95,8 +104,7 @@ function cleanEnv() {
 }
 
 // ---- repo / diff ----------------------------------------------------------------------------
-function detectBase() {
-  const explicit = arg('--base');
+function detectBase(explicit = arg('--base')) {
   if (explicit) {
     if (!gitOk(['rev-parse', '--verify', '--quiet', explicit])) throw new Error(`Base ref not found: ${explicit}`);
     return explicit;
@@ -111,20 +119,21 @@ function detectBase() {
   throw new Error('Could not find a base branch. Pass --base <ref>.');
 }
 
-function collectDiff() {
+function collectDiff(baseRef) {
   const repo = git(['rev-parse', '--show-toplevel']);
   const gitDir = git(['rev-parse', '--absolute-git-dir']);
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
-  const base = detectBase();
+  const head = git(['rev-parse', 'HEAD']);
+  const base = detectBase(baseRef);
   const mergeBase = git(['merge-base', 'HEAD', base]);
-  let patch = git(['diff', '--no-color', '--no-ext-diff', mergeBase], { cwd: repo });
+  let patch = git(['diff', '--no-color', '--no-ext-diff', mergeBase], { cwd: repo, keepWhitespace: true });
   const untracked = git(['ls-files', '--others', '--exclude-standard'], { cwd: repo }).split('\n').filter(Boolean);
   for (const file of untracked.slice(0, 300)) {
     try {
       if (fs.statSync(path.join(repo, file)).size > 1024 * 1024) continue;
       git(['diff', '--no-color', '--no-index', '--', '/dev/null', file], { cwd: repo });
     } catch (e) {
-      if (e.stdout) patch += (patch ? '\n' : '') + String(e.stdout).trim();
+      if (e.stdout) patch += (patch ? '\n' : '') + String(e.stdout).replace(/\n$/, '');
     }
   }
   const files = new Set();
@@ -136,7 +145,7 @@ function collectDiff() {
     else if (line.startsWith('+') && !line.startsWith('+++')) insertions++;
     else if (line.startsWith('-') && !line.startsWith('---')) deletions++;
   }
-  return { repo, gitDir, branch, base, mergeBase, patch, files: files.size, insertions, deletions, untracked: untracked.length };
+  return { repo, gitDir, branch, head, base, mergeBase, patch, files: files.size, insertions, deletions, untracked: untracked.length };
 }
 
 function gh(args) {
@@ -270,10 +279,18 @@ function readLatestState() {
   const gitDir = git(['rev-parse', '--absolute-git-dir']);
   const ptr = latestPointer(gitDir);
   if (!fs.existsSync(ptr)) return null;
-  const runDir = fs.readFileSync(ptr, 'utf8').trim();
-  const file = path.join(runDir, 'state.json');
+  let dir = fs.readFileSync(ptr, 'utf8').trim();
+  // A resume claims its predecessor before publishing latest. Follow the claim if it was interrupted.
+  for (let claim = path.join(dir, 'resumed-to'); fs.existsSync(claim); claim = path.join(dir, 'resumed-to')) {
+    dir = fs.readFileSync(claim, 'utf8').trim();
+  }
+  return readSavedState(dir);
+}
+
+function readSavedState(dir) {
+  const file = path.join(dir, 'state.json');
   if (!fs.existsSync(file)) return null;
-  return { runDir, state: JSON.parse(fs.readFileSync(file, 'utf8')) };
+  return { runDir: dir, state: JSON.parse(fs.readFileSync(file, 'utf8')) };
 }
 
 // ---- schemas (strict, so both providers accept them) ----------------------------------------
@@ -458,6 +475,8 @@ function startServer() {
 
 // ---- running agents -------------------------------------------------------------------------
 const children = new Set();
+const quotaErrors = new Map();
+const QUOTA_ERROR = /out of credits|hit your (?:\w+ )?limit|weekly usage limit|usage limit reached/i;
 
 function activity(node, text) {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
@@ -480,6 +499,11 @@ function describeTool(name, input = {}) {
 }
 
 function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [] }) {
+  if (quotaErrors.has(cfg.provider)) {
+    node.status = 'failed';
+    node.error = quotaErrors.get(cfg.provider);
+    return Promise.resolve({ ok: false, output: null, error: node.error });
+  }
   return new Promise((resolve) => {
     node.status = 'running';
     node.startedAt = Date.now();
@@ -576,6 +600,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [] }) {
         try { output = JSON.parse(fs.readFileSync(lastFile, 'utf8')); } catch { error = error || 'Could not parse the agent output'; }
       }
       if (!output && !error) error = `Exited with code ${code}. ${stderr.trim().split('\n').slice(-3).join(' ')}`.trim();
+      if (!output && QUOTA_ERROR.test(error)) quotaErrors.set(cfg.provider, error);
       node.finishedAt = Date.now();
       node.status = output ? 'done' : 'failed';
       if (!output) node.error = error;
@@ -649,14 +674,14 @@ async function runRole(role, roles, tier) {
   const prompt = fill(readPrompt('role'), { ...baseVars(), roleName: role.name, roleBrief: role.brief, roleList });
   const res = await runAgent(node, reviewer, prompt, FINDINGS_SCHEMA, { timeout: TIMEOUTS.role, addDirs: [runDir] });
   node.findings = res.ok ? (res.output.findings || []).slice().sort(bySeverity) : [];
-  save();
+  save(true);
 }
 
-async function runValidator(id, findings, prComments) {
+async function runValidator(id, findings, prComments, checkpoints) {
   const node = state.nodes[id];
   const primary = id === 'sol';
   const scratchDir = path.join(os.tmpdir(), 'fleet-review', state.run.id, id);
-  const evidenceDir = path.join(runDir, 'evidence');
+  const evidenceDir = path.join(runDir, 'evidence', id);
   fs.mkdirSync(scratchDir, { recursive: true });
   fs.mkdirSync(evidenceDir, { recursive: true });
   const validationFocus = primary
@@ -665,17 +690,25 @@ async function runValidator(id, findings, prComments) {
   const prompt = fill(readPrompt('validator'), {
     ...baseVars(), scratchDir, evidenceDir, validationFocus, findingsJson: JSON.stringify(findings),
   });
-  const res = await runAgent(node, AGENTS[id], prompt, validatorSchema(findings.map((f) => f.id), primary), {
-    timeout: TIMEOUTS.validator, addDirs: [scratchDir, evidenceDir],
-  });
-  node.results = res.ok ? (res.output.results || []).slice().sort(bySeverity) : [];
+  const inputKey = checkpointKey([AGENTS[id], prompt.replaceAll(scratchDir, '{{scratchDir}}').replaceAll(runDir, '{{runDir}}'),
+    primary ? prComments.comments : null]);
+  const saved = checkpoints(id).find((old) => old.inputKey === inputKey);
+  if (saved) {
+    Object.assign(node, saved);
+  } else {
+    const res = await runAgent(node, AGENTS[id], prompt, validatorSchema(findings.map((f) => f.id), primary), {
+      timeout: TIMEOUTS.validator, addDirs: [scratchDir, evidenceDir],
+    });
+    node.results = res.ok ? (res.output.results || []).slice().sort(bySeverity) : [];
+  }
+  node.inputKey = inputKey;
   for (const r of node.results) r.evidence_files = keepEvidence(r, evidenceDir);
   const verdicts = findingVerdicts(node.results);
   node.verdicts = verdicts;
   node.counts = { confirmed: 0, rejected: 0, unverifiable: 0, low_risk: 0, tidy: 0, behavior_note: 0 };
   for (const v of Object.values(verdicts)) node.counts[v] = (node.counts[v] || 0) + 1;
-  save();
-  return res.ok ? node.results : null;
+  save(true);
+  return node.status === 'done' ? node.results : null;
 }
 
 // Keep evidence that exists, copying anything outside the run's evidence folder into it so it
@@ -796,6 +829,10 @@ function renderReport(final, note = '') {
 }
 
 function finish(report, phase = 'done') {
+  if (phase === 'done' && Object.values(state.nodes).some((node) => node.status === 'failed')) {
+    phase = 'partial';
+    report = report.replace('\n\n', '\n\n> Partial review. Use `resume` after the failed stages are available again.\n\n');
+  }
   state.report = report;
   state.run.phase = phase;
   state.run.finishedAt = Date.now();
@@ -803,10 +840,19 @@ function finish(report, phase = 'done') {
   save(true);
 }
 
-async function pipeline(roles) {
+async function pipeline(roles, previous) {
+  const history = [];
+  for (let saved = previous; saved; ) {
+    history.push(saved.state.nodes);
+    const dir = saved.state.run.resumedFrom;
+    saved = dir ? readSavedState(dir) : null;
+  }
+  const checkpoints = (id) => history.map((nodes) => nodes[id]).filter((node) => node?.status === 'done');
   state.run.phase = 'triage';
   save();
-  const decisions = await runTriage(roles);
+  const savedTriage = checkpoints('triage').find((node) => [...roles.core, ...roles.conditional].every((r) => node.decisions?.[r.id]));
+  const decisions = savedTriage ? savedTriage.decisions : await runTriage(roles);
+  if (savedTriage) state.nodes.triage = savedTriage;
   const selected = [];
   for (const r of [...roles.core, ...roles.conditional]) {
     const node = state.nodes[r.id];
@@ -817,8 +863,14 @@ async function pipeline(roles) {
   }
   state.run.roster = { core: roles.core.length, conditional: selected.length - roles.core.length, total: roles.core.length + roles.conditional.length };
   state.run.phase = 'review';
-  save();
-  await Promise.all(selected.map((r) => runRole(r, roles, decisions[r.id].tier)));
+  const missing = selected.filter((r) => {
+    const old = checkpoints(r.id).find((node) => node.triage?.tier === decisions[r.id].tier && Array.isArray(node.findings));
+    if (!old) return true;
+    state.nodes[r.id] = { ...old, triage: decisions[r.id] };
+    return false;
+  });
+  save(true);
+  await Promise.all(missing.map((r) => runRole(r, roles, decisions[r.id].tier)));
 
   const findings = [];
   const attributor = makeAttributor();
@@ -834,7 +886,10 @@ async function pipeline(roles) {
   state.findings = findings;
   fs.writeFileSync(path.join(runDir, 'findings.json'), JSON.stringify(findings, null, 2));
   const failedRoles = [...roles.core, ...roles.conditional].filter((r) => state.nodes[r.id].status === 'failed').map((r) => r.name);
-  const roleNote = failedRoles.length ? `These reviewers failed and are missing from this report: ${failedRoles.join(', ')}.` : '';
+  const roleNote = [
+    state.nodes.triage.status === 'failed' ? 'Triage failed. Conditional roles used fallback assignments.' : '',
+    failedRoles.length ? `These reviewers failed and are missing from this report: ${failedRoles.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
   save();
   if (!findings.length) {
     for (const id of ['astra', 'sol', 'final']) state.nodes[id].status = 'skipped';
@@ -853,7 +908,7 @@ async function pipeline(roles) {
   fs.writeFileSync(prComments.path, JSON.stringify(prComments.comments, null, 2));
   state.run.prComments = prComments.note;
   save();
-  const rs = await runValidator('sol', findings, prComments);
+  const rs = await runValidator('sol', findings, prComments, checkpoints);
   const results = rs || [];
   const isRaised = (r) => /^https?:\/\//.test((r.already_raised || '').trim());
   const settles = (r) => isRaised(r) || ['tidy', 'behavior_note'].includes(r.verdict) || (r.verdict === 'low_risk' && r.second_opinion === false);
@@ -897,7 +952,7 @@ async function pipeline(roles) {
     state.final = settledFinal({});
     return finish(renderReport(state.final, [riskNote, roleNote].filter(Boolean).join(' ')));
   }
-  const ra = secondOpinion.length ? await runValidator('astra', secondOpinion, prComments) : null;
+  const ra = secondOpinion.length ? await runValidator('astra', secondOpinion, prComments, checkpoints) : null;
   if (!ra && !rs) {
     state.nodes.final.status = 'skipped';
     const list = findings.map((f, i) => `${i + 1}. **[${f.severity.toUpperCase()}] ${f.title}** \`${f.location}\` (${f.role}${originLabel(f.origin) ? `, ${originLabel(f.origin)}` : ''})\n   ${f.problem}`).join('\n');
@@ -911,17 +966,27 @@ async function pipeline(roles) {
     !rs ? 'Sol failed. Astra was asked to validate all findings.' : '',
     secondOpinion.length && !ra ? 'Astra failed. Its requested second opinions are unavailable.' : '',
   ].filter(Boolean);
+  // The runner attaches evidence by finding ID after deduplication.
+  const verdicts = (items) => items.map(({ evidence_files, ...item }) => item);
   const prompt = fill(readPrompt('final'), {
     secondOpinionIds: JSON.stringify([...secondOpinionIds]),
     findingsJson: JSON.stringify(remaining),
-    astraResults: JSON.stringify(ra || []),
-    solResults: JSON.stringify(solResults),
+    astraResults: JSON.stringify(verdicts(ra || [])),
+    solResults: JSON.stringify(verdicts(solResults)),
   });
-  const res = await runAgent(state.nodes.final, AGENTS.final, prompt, finalSchema(ids), { timeout: TIMEOUTS.final });
+  const final = state.nodes.final;
+  const inputKey = checkpointKey([AGENTS.final, prompt]);
+  const oldFinal = checkpoints('final').find((node) => node.inputKey === inputKey && node.output);
+  const res = oldFinal
+    ? { ok: true, output: oldFinal.output }
+    : await runAgent(final, AGENTS.final, prompt, finalSchema(ids), { timeout: TIMEOUTS.final });
   let note = [riskNote, roleNote, ...validationNotes].filter(Boolean).join(' ');
   let base;
   if (res.ok) {
-    base = res.output;
+    if (res.output === oldFinal?.output) Object.assign(final, oldFinal);
+    final.inputKey = inputKey;
+    final.output = res.output;
+    base = { ...res.output };
   } else {
     base = fallbackBuckets(remaining, secondOpinionIds, astra.verdicts, findingVerdicts(solResults));
     note = `The final dedupe step failed (${res.error}). The report lists each finding separately. ${note}`;
@@ -931,10 +996,54 @@ async function pipeline(roles) {
   finish(renderReport(state.final, note.trim()));
 }
 
-async function start() {
-  const roles = JSON.parse(fs.readFileSync(arg('--roles') ? path.resolve(arg('--roles')) : path.join(SCRIPT_DIR, 'roles.json'), 'utf8'));
+function prepareResume() {
+  const previous = readLatestState();
+  if (!previous) throw new Error('No saved Fleet Review run to resume.');
+  const { run, nodes } = previous.state;
+  if (!END_PHASES.includes(run.phase)) {
+    if (!run.pid) throw new Error('The saved run may still be active. Stop it before resuming.');
+    try {
+      process.kill(run.pid, 0);
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+      return previous;
+    }
+    throw new Error('The saved run is still active. Wait for it or stop it before resuming.');
+  }
+  if (run.phase === 'done' && Object.values(nodes).every((node) => node.status !== 'failed')) {
+    throw new Error('The latest Fleet Review run is complete.');
+  }
+  return previous;
+}
+
+function checkResume(previous, diff, roles) {
+  const old = previous.state.run;
+  if (arg('--base') && arg('--base') !== old.base) throw new Error(`Resume uses the saved base ${old.base}. Start a new review to change the base.`);
+  const patch = fs.readFileSync(path.join(previous.runDir, 'diff.patch'), 'utf8');
+  const samePatch = patch === diff.patch + '\n' || (!old.head && patch === diff.patch.trim() + '\n');
+  if (diff.repo !== old.repo || diff.branch !== old.branch || diff.mergeBase !== old.mergeBase
+    || (old.head && diff.head !== old.head) || !samePatch) {
+    throw new Error('The review diff or checkout changed. Start a new Fleet Review.');
+  }
+  const sameRoles = ['core', 'conditional'].every((kind) =>
+    isDeepStrictEqual(roles[kind].map((r) => r.id), previous.state.roles[kind])
+    && roles[kind].every((r) => {
+      const saved = previous.state.nodes[r.id];
+      return saved?.name === r.name && saved.brief === r.brief;
+    }));
+  if (!sameRoles || (old.rolesConfig && !isDeepStrictEqual(old.rolesConfig, roles))) {
+    throw new Error('The reviewer roster changed. Start a new Fleet Review.');
+  }
+}
+
+async function start(previous) {
+  const file = arg('--roles');
+  const roles = !file && previous?.state.run.rolesConfig
+    ? structuredClone(previous.state.run.rolesConfig)
+    : JSON.parse(fs.readFileSync(file ? path.resolve(file) : path.join(SCRIPT_DIR, 'roles.json'), 'utf8'));
   for (const r of roles.core) r.core = true;
-  const d = collectDiff();
+  const d = collectDiff(previous?.state.run.base);
+  if (previous) checkResume(previous, d, roles);
   if (!d.patch.trim()) {
     console.error(`No changes between HEAD and ${d.base}. Nothing to review.`);
     process.exit(1);
@@ -942,9 +1051,10 @@ async function start() {
   requireProviderClis();
   const id = new Date().toISOString().replace(/[:.]/g, '-');
   runDir = path.join(d.gitDir, 'fleet-review', id);
-  fs.mkdirSync(path.join(runDir, 'agents'), { recursive: true });
+  fs.mkdirSync(path.dirname(runDir), { recursive: true });
+  fs.mkdirSync(runDir);
+  fs.mkdirSync(path.join(runDir, 'agents'));
   fs.writeFileSync(path.join(runDir, 'diff.patch'), d.patch + '\n');
-  fs.writeFileSync(latestPointer(d.gitDir), runDir + '\n');
 
   const nodes = {
     diff: makeNode('diff', 'input', 'Diff', null, { status: 'done' }),
@@ -958,24 +1068,39 @@ async function start() {
 
   state = {
     run: {
-      id, repo: d.repo, runDir, branch: d.branch, base: d.base, mergeBase: d.mergeBase,
+      id, pid: process.pid, repo: d.repo, runDir, branch: d.branch, head: d.head, base: d.base, mergeBase: d.mergeBase,
       files: d.files, insertions: d.insertions, deletions: d.deletions, untracked: d.untracked,
+      rolesConfig: roles, resumedFrom: previous?.runDir ?? null,
       startedAt: Date.now(), finishedAt: null, phase: 'starting', url: null, roster: null,
     },
     roles: { core: roles.core.map((r) => r.id), conditional: roles.conditional.map((r) => r.id) },
     nodes, findings: [], final: null, report: null,
   };
   save(true);
+  const latest = latestPointer(d.gitDir);
+  const pointerTemp = path.join(runDir, 'latest.tmp');
+  fs.writeFileSync(pointerTemp, runDir + '\n');
+  if (previous) {
+    if (readLatestState()?.runDir !== previous.runDir) throw new Error('Another Fleet Review has already started.');
+    try {
+      fs.linkSync(pointerTemp, path.join(previous.runDir, 'resumed-to'));
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      throw new Error('Another Fleet Review has already started.');
+    }
+  }
+  fs.renameSync(pointerTemp, latest);
 
   const port = await startServer();
   state.run.url = `http://localhost:${port}`;
   save(true);
   console.log(`Live view: ${state.run.url}`);
   console.log(`Run dir: ${runDir}`);
+  if (previous) console.log(`Resuming from: ${previous.runDir}`);
 
   const stop = (sig) => {
     for (const c of children) c.kill('SIGTERM');
-    if (!['done', 'failed'].includes(state.run.phase)) {
+    if (!END_PHASES.includes(state.run.phase)) {
       state.run.phase = 'failed';
       state.run.error = `Stopped (${sig})`;
       state.run.finishedAt = Date.now();
@@ -987,7 +1112,7 @@ async function start() {
   process.on('SIGTERM', () => stop('SIGTERM'));
 
   try {
-    await pipeline(roles);
+    await pipeline(roles, previous);
   } catch (e) {
     state.run.phase = 'failed';
     state.run.error = e.stack || String(e);
@@ -1008,7 +1133,7 @@ async function wait() {
     if (latest) {
       const { state: s, runDir: dir } = latest;
       if (!shown && s.run.url) { console.log(`Live view: ${s.run.url}`); shown = true; }
-      if (s.run.phase === 'done' || s.run.phase === 'failed') {
+      if (END_PHASES.includes(s.run.phase)) {
         if (s.run.error) console.log(`Run failed: ${s.run.error}`);
         const report = path.join(dir, 'report.md');
         if (fs.existsSync(report)) console.log('\n' + fs.readFileSync(report, 'utf8'));
@@ -1044,10 +1169,11 @@ function preflight() {
 const cmd = process.argv[2];
 try {
   if (cmd === 'start') await start();
+  else if (cmd === 'resume') await start(prepareResume());
   else if (cmd === 'wait') await wait();
   else if (cmd === 'status') status();
   else if (cmd === 'preflight') preflight();
-  else { console.log('Usage: runner.mjs preflight|start|wait|status [--base <ref>] [--timeout <sec>]'); process.exit(64); }
+  else { console.log('Usage: runner.mjs preflight|start|resume|wait|status [--base <ref>] [--timeout <sec>]'); process.exit(64); }
 } catch (e) {
   console.error(e.message || e);
   process.exit(1);

@@ -16,6 +16,7 @@ h1{margin:0;font-size:20px;font-weight:600}
 .pill{font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--panel);color:var(--muted)}
 .pill.running{background:rgba(63,185,80,.12);color:var(--green)}
 .pill.done{background:rgba(63,185,80,.12);color:var(--green)}
+.pill.partial{background:rgba(210,153,34,.15);color:var(--amber)}
 .pill.failed{background:rgba(248,81,73,.15);color:var(--red)}
 .stats{display:flex;gap:24px;flex-wrap:wrap;align-items:center}
 .stat{display:flex;flex-direction:column;gap:2px}
@@ -168,6 +169,7 @@ function elapsed(n) {
 }
 function clock(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
 function plural(n, w) { return `${n} ${w}${n === 1 ? '' : 's'}`; }
+const ended = (phase) => ['done', 'partial', 'failed'].includes(phase);
 
 function inEdge(st) { return st === 'running' || st === 'done' ? 'g' : st === 'skipped' ? 's' : st === 'failed' ? 'f' : 'p'; }
 function outEdge(st) { return st === 'running' ? 'r' : st === 'done' ? 'g' : st === 'failed' ? 'f' : 'p'; }
@@ -278,10 +280,10 @@ function renderGraph() {
 function renderHeader() {
   const r = S.run, N = S.nodes;
   $('branch').textContent = `${r.branch} → ${r.base}`;
-  const live = !['done', 'failed'].includes(r.phase);
-  const label = { starting: 'Starting', triage: 'Triage', review: 'Reviewing', validate: 'Validating', final: 'Writing report', done: 'Finished', failed: 'Failed' }[r.phase] || r.phase;
+  const live = !ended(r.phase);
+  const label = { starting: 'Starting', triage: 'Triage', review: 'Reviewing', validate: 'Validating', final: 'Writing report', done: 'Finished', partial: 'Partial review', failed: 'Failed' }[r.phase] || r.phase;
   $('phase').textContent = label;
-  $('phase').className = `pill ${r.phase === 'done' ? 'done' : r.phase === 'failed' ? 'failed' : 'running'}`;
+  $('phase').className = `pill ${live ? 'running' : r.phase}`;
   $('meta').textContent = `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions} · ${live ? 'started ' + dur(Date.now() - r.startedAt) + ' ago' : 'took ' + dur((r.finishedAt || Date.now()) - r.startedAt)}`;
   const roles = [...S.roles.core, ...S.roles.conditional].map((id) => N[id]);
   const triggered = roles.filter((n) => n.status !== 'skipped' && n.triage);
@@ -306,7 +308,7 @@ function renderHeader() {
   const stage = (key, name, nodes) => {
     const idx = order.indexOf(key);
     let cls = idx < at || r.phase === 'done' ? 'done' : idx === at ? 'running' : '';
-    if (r.phase === 'failed') cls = nodes.some((n) => n.status === 'failed') ? 'failed' : nodes.every((n) => ['done', 'skipped'].includes(n.status)) ? 'done' : '';
+    if (ended(r.phase) && r.phase !== 'done') cls = nodes.some((n) => n.status === 'failed') ? 'failed' : nodes.every((n) => ['done', 'skipped'].includes(n.status)) ? 'done' : '';
     const started = nodes.map((n) => n.startedAt).filter(Boolean);
     const ended = nodes.map((n) => n.finishedAt).filter(Boolean);
     const t = started.length ? dur((cls === 'running' ? Date.now() : Math.max(...ended, ...started)) - Math.min(...started)) : '';
@@ -428,7 +430,7 @@ function renderInspector() {
 function autoSelect() {
   if (userPicked || $('graph').contains(document.activeElement)) return;
   const N = S.nodes;
-  if (N.final.status === 'done' || (S.run.phase === 'done' && S.final)) { selected = 'final'; return; }
+  if (N.final.status === 'done' || (ended(S.run.phase) && S.final)) { selected = 'final'; return; }
   const running = [...S.roles.core, ...S.roles.conditional, 'triage', 'astra', 'sol', 'final'].find((id) => N[id].status === 'running');
   if (!selected || N[selected].status !== 'running') selected = running || selected || 'diff';
 }
@@ -437,7 +439,7 @@ function render() {
   if (!S) return;
   autoSelect();
   renderHeader();
-  const hasReport = ['done', 'failed'].includes(S.run.phase) && !!S.final;
+  const hasReport = ended(S.run.phase) && !!S.final;
   const reportView = hasReport && selected === 'final';
   $('main').classList.toggle('report-view', reportView);
   const toggle = $('view-toggle');
@@ -474,7 +476,7 @@ function connect() {
   es.onerror = () => { const c = $('conn'); if (c) { c.classList.add('off'); c.lastChild.textContent = 'reconnecting'; } };
 }
 connect();
-setInterval(() => { if (S && !['done', 'failed'].includes(S.run.phase)) render(); }, 1000);
+setInterval(() => { if (S && !ended(S.run.phase)) render(); }, 1000);
 </script>
 </body>
 </html>
