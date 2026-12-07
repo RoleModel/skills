@@ -478,8 +478,8 @@
   },
   {
    "kind": "structure",
-   "title": "Announcements in the app (every path at once)",
-   "caption": "Lines run in the gaps between layers on tracks of their own, skip a layer through a clear lane, and never pass behind a box. Hover a box or a line to trace it.",
+   "title": "Announcements in the app, path by path",
+   "caption": "Each step adds one path: the home carousel, dismissing an announcement, then View All and the admin editor. Lines run in the gaps between layers on tracks of their own, skip a layer through a clear lane, and never pass behind a box. Hover a box or a line to trace it.",
    "layers": [
     "Views",
     "Controllers",
@@ -491,19 +491,22 @@
      "id": "home",
      "label": "Home carousel",
      "layer": "Views",
-     "status": "new"
+     "status": "new",
+     "step": 1
     },
     {
      "id": "all",
      "label": "View All",
      "layer": "Views",
-     "status": "new"
+     "status": "new",
+     "step": 3
     },
     {
      "id": "admin",
      "label": "Admin list + editor",
      "layer": "Views",
-     "status": "new"
+     "status": "new",
+     "step": 3
     },
     {
      "id": "dash",
@@ -511,62 +514,72 @@
      "sub": "was Applications",
      "layer": "Controllers",
      "status": "changed",
-     "note": "Renamed from Applications"
+     "note": "Renamed from Applications",
+     "step": 1
     },
     {
      "id": "dis",
      "label": "DismissalsController",
      "layer": "Controllers",
-     "status": "new"
+     "status": "new",
+     "step": 2
     },
     {
      "id": "ann",
      "label": "AnnouncementsController",
      "layer": "Controllers",
-     "status": "new"
+     "status": "new",
+     "step": 3
     },
     {
      "id": "orgp",
      "label": "OrganizationPolicy",
      "sub": "show_dashboard?",
      "layer": "Policies",
-     "status": "changed"
+     "status": "changed",
+     "step": 1
     },
     {
      "id": "disp",
      "label": "DismissalPolicy",
      "layer": "Policies",
-     "status": "new"
+     "status": "new",
+     "step": 2
     },
     {
      "id": "annp",
      "label": "AnnouncementPolicy",
      "layer": "Policies",
-     "status": "new"
+     "status": "new",
+     "step": 3
     },
     {
      "id": "a",
      "label": "Announcement",
      "layer": "Models",
      "status": "new",
-     "link": "data"
+     "link": "data",
+     "step": 1
     },
     {
      "id": "ad",
      "label": "AnnouncementDismissal",
      "layer": "Models",
-     "status": "new"
+     "status": "new",
+     "step": 2
     },
     {
      "id": "aud",
      "label": "Audience",
      "layer": "Models",
-     "status": "new"
+     "status": "new",
+     "step": 1
     },
     {
      "id": "app",
      "label": "PortalApp",
-     "layer": "Models"
+     "layer": "Models",
+     "step": 1
     }
    ],
    "edges": [
@@ -630,6 +643,11 @@
      "app",
      "enabled apps"
     ]
+   ],
+   "stages": [
+    "Home carousel",
+    "Dismissing one",
+    "View All and admin"
    ]
   },
   {
