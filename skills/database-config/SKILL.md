@@ -22,18 +22,25 @@ The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `co
 
 ## Before you start
 
-1. Make sure that `lib/env_value.rb` exists and defines `def integer`. The template calls `EnvValue.integer`. If the file is missing or older, stop. Ask the user to run `bin/rails generate rolemodel:dotenv`, to answer `y` when it asks to overwrite `lib/env_value.rb`, and to answer `n` when it asks to overwrite `config/database.yml`.
-2. Find the template in the installed gem, and read it:
+1. Find the templates in the installed gem:
 
    ```bash
-   bundle exec gem contents rolemodel-rails | grep dotenv/templates/config/database.yml.tt
+   T=$(bundle exec ruby -e 'print Gem.loaded_specs["rolemodel-rails"].full_gem_path')/lib/generators/rolemodel/dotenv/templates
+   ls "$T/config/database.yml.tt"
    ```
 
-   If the gem has no such file, the app's `rolemodel-rails` is too old. Stop and tell the user.
+   If there is no such file, the app's `rolemodel-rails` is too old. Stop and tell the user.
+2. Make sure that `lib/env_value.rb` is the latest copy from the gem. The template can call any `EnvValue` method, so an older copy can fail.
+   - If `lib/env_value.rb` is missing, stop. Ask the user to run `bin/rails generate rolemodel:dotenv`, and to answer `n` when it asks to overwrite `config/database.yml`.
+   - If it exists, replace it when it differs from the gem's copy. Do the same for `spec/lib/env_value_spec.rb` when the app has a `spec` folder. The gem owns these files, so do not keep app changes in them. Tell the user when you replaced a file.
 
-   The generator runs the template as ERB. Its `<%%=` lines become `<%=` in the app's file, so write them as `<%=`. Lines with `<%= app_name %>` or `solid_databases` make the database names and the Solid databases. Keep the app's own names and databases there.
-3. Find the Rails version with `bundle exec rails -v`. Rails 8.1 and later read `max_connections`. Older Rails read only `pool`, so below 8.1 write `pool:` where the template has `max_connections:`.
-4. Save what Rails reads now, for the check in Step 4. Run the Step 4 command with no settings, and once for each place that sets database keys (the devcontainer, CI and any other workflow), with that place's keys under their old names. Save each output in `tmp/`, for example `tmp/db-before-ci.txt`.
+     ```bash
+     diff -q "$T/lib/env_value.rb" lib/env_value.rb || cp "$T/lib/env_value.rb" lib/env_value.rb
+     [ -d spec ] && { diff -q "$T/spec/lib/env_value_spec.rb" spec/lib/env_value_spec.rb || cp "$T/spec/lib/env_value_spec.rb" spec/lib/env_value_spec.rb; }
+     ```
+3. Read `$T/config/database.yml.tt`. The generator runs it as ERB. Its `<%%=` lines become `<%=` in the app's file, so write them as `<%=`. Lines with `<%= app_name %>` or `solid_databases` make the database names and the Solid databases. Keep the app's own names and databases there.
+4. Find the Rails version with `bundle exec rails -v`. Rails 8.1 and later read `max_connections`. Older Rails read only `pool`, so below 8.1 write `pool:` where the template has `max_connections:`.
+5. Save what Rails reads now, for the check in Step 4. Run the Step 4 command with no settings, and once for each place that sets database keys (the devcontainer, CI and any other workflow), with that place's keys under their old names. Save each output in `tmp/`, for example `tmp/db-before-ci.txt`.
 
 ## Step 1: Find the database keys that the app uses
 
