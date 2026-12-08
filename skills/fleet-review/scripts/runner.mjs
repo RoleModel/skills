@@ -317,14 +317,15 @@ function readSavedState(dir) {
 // ---- schemas (strict, so both providers accept them) ----------------------------------------
 const SEVERITY = { type: 'string', enum: ['high', 'med', 'low'] };
 
-// Triage gives every role a class. With a second provider's reviewer, it also picks the reviewer.
+// Triage gives every role a class. With a second provider, it also picks each conditional role's reviewer.
+// Core roles always run on the lead.
 function triageSchema(conditionalIds, coreIds, shared) {
   const reviewer = { type: 'string', enum: ['lead', 'partner'] };
   const core = {
     type: 'array',
     items: {
-      type: 'object', additionalProperties: false, required: ['role', 'tier', ...(shared ? ['reviewer'] : [])],
-      properties: { role: { type: 'string', enum: coreIds }, tier: { type: 'string', enum: CONDITIONAL_TIERS }, ...(shared ? { reviewer } : {}) },
+      type: 'object', additionalProperties: false, required: ['role', 'tier'],
+      properties: { role: { type: 'string', enum: coreIds }, tier: { type: 'string', enum: CONDITIONAL_TIERS } },
     },
   };
   return {
@@ -741,8 +742,8 @@ function reviewerSplit() {
   if (!models.partner) return '';
   const name = (cfg) => cfg.label.split(' · ')[0];
   return `\n\nTwo reviewer providers are available: ${name(models.focused)} (\`lead\`) and ${name(models.partner.focused)} ` +
-    `(\`partner\`). Each runs at the effort of the class you pick. Split the roles, core roles included, about evenly between ` +
-    `them, and set \`reviewer\` on every role.`;
+    `(\`partner\`). Each runs at the effort of the class you pick. Core roles run on the lead. Split the conditional roles ` +
+    `about evenly between them, and set \`reviewer\` on every conditional role.`;
 }
 
 async function runTriage(roles, checkpoints) {
@@ -772,7 +773,6 @@ async function runTriage(roles, checkpoints) {
     const d = out[choice.role];
     if (!d) continue;
     if (CONDITIONAL_TIERS.includes(choice.tier)) d.tier = choice.tier;
-    if (choice.reviewer === 'partner') d.side = 'partner';
     d.reviewer = reviewerFor(d.tier, d.side).label;
   }
   node.decisions = out;
