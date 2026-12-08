@@ -13,10 +13,10 @@ services:
 
   # The Postgres image reads POSTGRES_USER and POSTGRES_PASSWORD. Leave them as they are.
   postgres:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
