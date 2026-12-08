@@ -1206,6 +1206,7 @@ async function pipeline(roles, previous) {
   ].filter(Boolean);
   if (!findings.length) {
     for (const id of ['sol', 'astra', 'cross', 'fix']) state.nodes[id].status = 'skipped';
+    state.nodes.cross.reason = 'No findings to cross-check.';
     state.nodes.final.status = 'done';
     state.final = emptyFinal();
     const anyReviewed = selected.some((r) => state.nodes[r.id].status === 'done');
@@ -1222,6 +1223,8 @@ async function pipeline(roles, previous) {
   const groups = await consolidate(findings, comments, checkpoints);
   await verifyGroups(groups, checkpoints);
   await referUnresolved(groups, checkpoints);
+  state.run.phase = 'cross';
+  save();
   const crossNote = await crossCheck(groups, checkpoints);
   if (crossNote) notes.push(crossNote);
   else if (state.nodes.cross.summary) notes.push(`Cross-checked by ${models.cross.label} (${models.cross.provider}): ${state.nodes.cross.summary}.`);

@@ -26,7 +26,7 @@ h1{margin:0;font-size:20px;font-weight:600}
 .conn{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
 .conn i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(63,185,80,.8)}
 .conn.off i{background:#545D68;box-shadow:none}
-.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;list-style:none;margin:0;padding:0}
+.stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;list-style:none;margin:0;padding:0}
 .stages li{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--dim)}
 .stages .bar{height:4px;border-radius:2px;background:var(--line)}
 .stages .done .bar{background:var(--green);box-shadow:0 0 8px rgba(63,185,80,.6)}
@@ -34,6 +34,7 @@ h1{margin:0;font-size:20px;font-weight:600}
 .stages .running .bar{background:linear-gradient(90deg,var(--line) 0,var(--green) 40%,var(--line) 80%);background-size:200% 100%;animation:sweep 1.6s linear infinite}
 .stages .running{color:var(--green)}
 .stages .failed .bar{background:var(--red)}
+.stages .skipped .bar{background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 10px)}
 @keyframes sweep{from{background-position:100% 0}to{background-position:-100% 0}}
 .main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:20px}
 .main.report-view{grid-template-columns:minmax(0,1fr)}
@@ -275,7 +276,8 @@ function renderGraph() {
   const roles = [...core, ...cond];
   const active = roles.filter((n) => n.status !== 'skipped');
   const skipped = roles.filter((n) => n.status === 'skipped');
-  const workers = Object.values(N).filter((n) => /^(check|referral|escalate)-/.test(n.id));
+  const workers = Object.values(N).filter((n) => /^(check|referral)-/.test(n.id));
+  const escalations = Object.values(N).filter((n) => /^escalate-/.test(n.id));
   const settled = (st) => ['done', 'failed', 'skipped'].includes(st);
   const span = (nodes) => {
     const started = nodes.map((n) => n.startedAt).filter(Boolean);
@@ -297,15 +299,18 @@ function renderGraph() {
   const models = [...new Set(active.map((n) => n.model).filter(Boolean))];
   const shared = models.length === 1 ? models[0] : '';
   const reviewSt = !settled(plan.status) ? 'pending' : stepStatus(active);
-  const checkNodes = [N.astra, ...workers, N.cross, N.settle].filter((n) => n && (n.status !== 'pending' || n === N.astra || n === N.cross));
+  const checkNodes = [N.astra, ...workers].filter((n) => n && (n.status !== 'pending' || n === N.astra));
   const checkSt = stepStatus(checkNodes);
+  const crossNodes = [N.cross, N.settle, ...escalations].filter((n) => n && (n.status !== 'pending' || n === N.cross));
+  const crossSt = N.cross.status === 'skipped' ? 'skipped' : stepStatus(crossNodes);
   const reportNodes = [N.fix, N.final].filter((n) => n && (n !== N.fix || r.includeFixes));
   const planSt = plan.status === 'skipped' ? 'done' : plan.status;
   const steps = [
     { title: 'Plan', st: planSt, sub: meta(planSt, [plan]) },
     { title: 'Reviewers', st: reviewSt, sub: [shared, meta(reviewSt, active)].filter(Boolean).join('\n') },
     { title: 'Consolidate', st: merge.status, sub: meta(merge.status, [merge]) },
-    { title: 'Validate and cross-check', st: checkSt, sub: meta(checkSt, checkNodes) },
+    { title: 'Validate', st: checkSt, sub: meta(checkSt, checkNodes) },
+    { title: 'Cross-check', id: 'cross', st: crossSt, sub: [crossSt === 'skipped' ? '' : N.cross.model, meta(crossSt, crossNodes)].filter(Boolean).join('\n') },
     { title: 'Report', st: stepStatus(reportNodes), sub: meta(stepStatus(reportNodes), reportNodes) },
   ];
 
@@ -326,11 +331,18 @@ function renderGraph() {
     ['tidy', 'quick tidies'], ['behavior_note', 'behavior notes'], ['already_raised', 'already raised'], ['unverifiable', 'unverifiable'], ['low_risk', 'dropped']]
     .filter(([k]) => counts[k]).map(([k, label]) => `${counts[k]} ${label}`).join(' · ');
   const result = (n) => n.status === 'running' ? `<td class="r mono live">${elapsed(n)}</td>` : `<td class="r mono">${esc(n.summary || n.reason || n.status)}</td>`;
-  const checkRows = [
-    ...(workers.length ? workers : N.astra.status === 'skipped' ? [] : [N.astra]).map((n) => row(n, `<td class="mono">${esc(n.model || '')}</td>${result(n)}`)),
-    row({ ...N.cross, name: groups ? `Cross-check · ${plural(groups.length, 'verdict')}` : 'Cross-check' }, `<td class="mono">${esc(N.cross.model || '')}</td>${result(N.cross)}`),
-    N.settle ? row({ ...N.settle, id: 'orchestrator', name: 'Settle disagreements' }, `<td class="mono">${esc(N.settle.model || '')}</td>${result(N.settle)}`) : '',
-  ].join('');
+  const modelRow = (n) => row(n, `<td class="mono">${esc(n.model || '')}</td>${result(n)}`);
+  const checkList = workers.length ? workers : N.astra.status === 'skipped' ? [] : [N.astra];
+  const validateWork = checkList.length
+    ? `<table class="ledger"><thead><tr><th>Check</th><th>Model</th><th class="r">Result</th></tr></thead><tbody>${checkList.map(modelRow).join('')}</tbody></table>`
+    : `<div class="kv"><span class="note">${N.astra.status === 'skipped' ? 'Nothing needed verification.' : 'Waiting for consolidated findings'}</span></div>`;
+  const crossWork = N.cross.status === 'skipped'
+    ? `<div class="skipline"><button type="button" class="skip${sel('cross')}" data-id="cross">Skipped · ${esc(N.cross.reason || 'not run')}</button></div>`
+    : `<table class="ledger"><thead><tr><th>Step</th><th>Model</th><th class="r">Result</th></tr></thead><tbody>${[
+      row({ ...N.cross, name: groups ? `Review ${plural(groups.length, 'verdict')}` : 'Review verdicts' }, `<td class="mono">${esc(N.cross.model || '')}</td>${result(N.cross)}`),
+      N.settle ? row({ ...N.settle, id: 'orchestrator', name: 'Settle disagreements' }, `<td class="mono">${esc(N.settle.model || '')}</td>${result(N.settle)}`) : '',
+      ...escalations.map(modelRow),
+    ].join('')}</tbody></table>`;
 
   const work = [
     `<div class="kv">${pill('diff', 'done', 'Diff', `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions}`)}${ctx.pullRequest ? link(ctx.pullRequest.url, `PR #${ctx.pullRequest.number}`) : ''}${(ctx.linear || []).map((i) => link(i.url, i.id)).join('')}${r.roster ? `<span class="note">${r.roster.core + r.roster.conditional} of ${roles.length} roles</span>` : ''}</div>`,
@@ -339,7 +351,8 @@ function renderGraph() {
       ${cond.some((n) => n.status !== 'skipped') ? `<tr class="grp"><td colspan="${span2}">Optional</td></tr>${roleRows(cond.filter((n) => n.status !== 'skipped'))}` : ''}
       </tbody></table>${skipped.length ? `<div class="skipline">Skipped ${skipped.length}: ${skipped.map((n) => `<button type="button" class="skip${sel(n.id)}" data-id="${esc(n.id)}">${esc(n.name)}</button>`).join(', ')}</div>` : ''}`,
     `<button type="button" class="kv summary${sel('orchestrator')}" data-id="orchestrator">${groups ? `<b>${findings}</b> findings → <b>${groups.length}</b> unique<span class="note">${esc(breakdown)}</span>` : merge.status === 'running' ? `Grouping <b>${findings}</b> findings` : findings ? `<b>${findings}</b> findings to consolidate` : '<span class="note">Waiting for findings</span>'}</button>`,
-    `<table class="ledger"><thead><tr><th>Check</th><th>Model</th><th class="r">Result</th></tr></thead><tbody>${checkRows}</tbody></table>`,
+    validateWork,
+    crossWork,
     `<div class="kv">${pill('final', N.final.status, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status)}${N.fix && r.includeFixes ? pill('fix', N.fix.status, 'Quick fixes', N.fix.reason ? 'skipped' : N.fix.status) : ''}</div>`,
   ];
 
@@ -347,7 +360,7 @@ function renderGraph() {
   const focusedId = graph.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   graph.innerHTML = `<div class="spine-head"><span class="colhead">Review orchestrator</span><span class="mono">${esc(plan.model || merge.model || '')}</span></div>
     <ol class="steps">${steps.map((s, i) => `<li class="step s-${s.st}">
-      <button type="button" class="turn${sel('orchestrator')}" data-id="orchestrator"><span class="d"></span><span><span class="t">${s.title}</span><span class="s">${esc(s.sub || '')}</span></span></button>
+      <button type="button" class="turn${sel(s.id || 'orchestrator')}" data-id="${s.id || 'orchestrator'}"><span class="d"></span><span><span class="t">${s.title}</span><span class="s">${esc(s.sub || '')}</span></span></button>
       <div class="work">${work[i]}</div></li>`).join('')}</ol>`;
   if (focusedId) graph.querySelector(`[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
@@ -356,7 +369,7 @@ function renderHeader() {
   const r = S.run, N = S.nodes;
   $('branch').textContent = `${r.branch} → ${r.base}`;
   const live = !ended(r.phase);
-  const label = { starting: 'Starting', triage: 'Triage', review: 'Reviewing', validate: 'Validating', final: 'Writing report', done: 'Finished', partial: 'Partial review', failed: 'Failed' }[r.phase] || r.phase;
+  const label = { starting: 'Starting', triage: 'Triage', review: 'Reviewing', validate: 'Validating', cross: 'Cross-checking', final: 'Writing report', done: 'Finished', partial: 'Partial review', failed: 'Failed' }[r.phase] || r.phase;
   $('phase').textContent = label;
   $('phase').className = `pill ${live ? 'running' : r.phase}`;
   $('meta').textContent = `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions} · ${live ? 'started ' + dur(Date.now() - r.startedAt) + ' ago' : 'took ' + dur((r.finishedAt || Date.now()) - r.startedAt)}`;
@@ -378,12 +391,13 @@ function renderHeader() {
   stats.push(`<div class="conn" id="conn"><i></i>${live ? 'live' : 'run ended'}</div>`);
   $('stats').innerHTML = stats.join('');
 
-  const order = ['triage', 'review', 'validate', 'final', 'done'];
+  const order = ['triage', 'review', 'validate', 'cross', 'final', 'done'];
   const at = order.indexOf(r.phase);
   const stage = (key, name, nodes) => {
     const idx = order.indexOf(key);
     let cls = idx < at || r.phase === 'done' ? 'done' : idx === at ? 'running' : '';
     if (ended(r.phase) && r.phase !== 'done') cls = nodes.some((n) => n.status === 'failed') ? 'failed' : nodes.every((n) => ['done', 'skipped'].includes(n.status)) ? 'done' : '';
+    if (nodes.length && nodes.every((n) => n.status === 'skipped')) cls = 'skipped';
     const started = nodes.map((n) => n.startedAt).filter(Boolean);
     const finished = nodes.map((n) => n.finishedAt).filter(Boolean);
     const t = started.length ? dur((cls === 'running' ? Date.now() : Math.max(...finished, ...started)) - Math.min(...started)) : '';
@@ -392,7 +406,8 @@ function renderHeader() {
   $('stages').innerHTML = [
     stage('triage', 'Plan review', [N.triage]),
     stage('review', 'Reviewers', roles.filter((n) => n.status !== 'skipped')),
-    stage('validate', 'Consolidate, validate and cross-check', [N.sol, N.astra, N.cross].filter(Boolean)),
+    stage('validate', 'Consolidate and validate', [N.sol, N.astra].filter(Boolean)),
+    stage('cross', N.cross?.status === 'skipped' ? 'Cross-check skipped' : 'Cross-check', [N.cross, N.settle].filter(Boolean)),
     stage('final', 'Final report', [N.fix, N.final].filter(Boolean)),
   ].join('');
 }
