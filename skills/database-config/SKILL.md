@@ -16,7 +16,7 @@ metadata:
 
 # database-config
 
-The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `config/database.yml`. Every connection setting is read from ENV by `EnvValue`, a helper that the generator adds in `lib/env_value.rb`. When the user answers `n` to overwriting `config/database.yml`, this skill changes their file to match the template. It keeps the app's own settings.
+The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `config/database.yml`. Every connection setting is read from ENV by `EnvValue`, a helper that the generator adds in `lib/env_value.rb`. When the user answers `n` to overwriting `config/database.yml`, this skill changes their file to match the template. It keeps the app's own database names and extra databases. Every connection setting moves to the template's `EnvValue` line.
 
 `SKILL_DIR` is the folder this SKILL.md was loaded from. `$SKILL_DIR/references/example/` has a full example: an older app's `config/database.yml`, devcontainer files and workflows in `before/`, and the same files after this skill in `after/`. Its `README.md` says why each line changed. Read its first table before you start. Make the same kinds of changes to the app's files, and keep the app's own names and databases. Read its second table at Step 4.
 
@@ -84,8 +84,21 @@ Do not put the fallback back into `database.yml`.
 
 ## Step 3: Change config/database.yml
 
-1. Replace the `default: &default` block, and the comment above it, with the template's.
-2. In every other block, remove each key that the default block now sets: `adapter`, `encoding`, `host`, `port`, `username`, `password`, `connect_timeout`, `pool` and `max_connections`. If the default block still has an old copy of one of these keys, for example an app line below the template's lines, remove the old copy.
+1. Replace the `default: &default` block, and the comment above it, with the template's. Copy each line, with the two changes from Before you start: write `<%%=` as `<%=`, and below Rails 8.1 write `pool:` for `max_connections:`. Remove every old line in the default block, including app lines below the template's. Every connection setting uses the template's `EnvValue` line, whatever the old file had there: a literal value, `ENV.fetch`, `ENV[]` or an app method.
+
+   | Setting | ENV key that the template line reads |
+   |---|---|
+   | `host` | `DB_HOST` |
+   | `port` | `DB_PORT` |
+   | `username` | `POSTGRES_USER` |
+   | `password` | `POSTGRES_PASSWORD` |
+   | `connect_timeout` | `DB_CONNECT_TIMEOUT` |
+   | `max_connections` (`pool` below Rails 8.1) | `DB_POOL`, or else `RAILS_MAX_THREADS` + 2 |
+   | `variables: statement_timeout` | `DB_STATEMENT_TIMEOUT` |
+   | `variables: lock_timeout` | `DB_LOCK_TIMEOUT` |
+
+   For example, `pool: <%= WidgetShop.database_pool_size %>` and `statement_timeout: 15s` both become the template's lines. Keep an app method that the old file called until Step 5.
+2. In every other block, remove each key that the default block now sets: `adapter`, `encoding`, `host`, `port`, `username`, `password`, `connect_timeout`, `pool` and `max_connections`.
 3. If another block has its own `variables:`, ask the user what to do with it. That key replaces the whole `variables:` map of the default block, because `<<: *default` merges only top-level keys. The template's statement and lock timeouts live in that map, so that block would lose them.
 4. Remove the block that older versions of `rolemodel:github` put in `test:`:
 
@@ -99,12 +112,10 @@ Do not put the fallback back into `database.yml`.
 
    The template does the same thing: it uses `localhost` when `POSTGRES_USER` is set.
 
-Keep the app's own settings:
+Keep the app's own databases and test names:
 
 - Other databases, such as `reports`, `cable`, `queue` or a replica, with their `database`, `url`, `migrations_paths` and `replica` keys.
 - `<%= ENV['TEST_ENV_NUMBER'] %>` in test database names. Parallel tests need it.
-- A custom pool method. Put it on the template's pool line (`max_connections:`, or `pool:` below Rails 8.1), with a comment that says how its value differs from the template's. For example, a method that adds a connection for each job queue thread to `DB_POOL`. A pool line that reads only `DB_POOL` or `RAILS_MAX_THREADS` is not custom: use the template's line, as the example does.
-- A custom method that gives the same value as the template line, from the same key with the same default, is not custom. Use the template line, and tell the user that the method is not used now.
 
 Ask the user before you move or remove any other setting, for example `sslmode`, `prepared_statements`, `schema_search_path` or `reaping_frequency`. Ask also when a setting has no clear place. Do not guess.
 
@@ -124,7 +135,15 @@ The script prints `same` or a diff for each setup. It treats a key set to nothin
 
 Explain every line of every diff. The example's `README.md` explains its diffs, and one of them is a fix. A difference that you cannot explain is a bug in your change. Fix it and run the script again.
 
-## Step 5: Report
+## Step 5: Remove methods that the file no longer calls
+
+The compare in Step 4 renders the old file, so it needs the app methods that the old file calls. Now remove each one that nothing else calls:
+
+1. Search the app for other callers, with the method's name in place of `database_pool_size`: `grep -rn database_pool_size app config lib spec`.
+2. If nothing else calls it, remove the method and its specs.
+3. If the method could return a value other than the template line's on any host, including production, tell the user the old value. For a pool, they can set `DB_POOL` to it on that host.
+
+## Step 6: Report
 
 Tell the user:
 
@@ -134,7 +153,7 @@ Tell the user:
 - Each `PG*` key that you found, and where.
 - The compare output for each setup, and the reason for each difference.
 - The lines each developer adds to `.env.local`, if a fallback went away.
-- Methods that the app no longer uses.
+- The methods that you removed.
 - Each setting that you asked about, and the answer.
 
 Delete `tmp/database.before.yml` and `tmp/database-setups.yml` when the user is done with them.
