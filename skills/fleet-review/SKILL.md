@@ -10,7 +10,7 @@ metadata:
 
 # Fleet review
 
-The **Review orchestrator** reads the diff and relevant source context, selects optional reviewers, and receives every reviewer's findings. It groups duplicates before investigating, checks practical risk, and requests targeted code or browser verification when needed. It can ask a second-opinion model to resolve consequential uncertainty. The runner preserves each finding's origin and evidence through consolidation.
+The **Review orchestrator** reads the diff and relevant source context, selects optional reviewers, and receives every reviewer's findings. It groups duplicates before investigating, checks practical risk, and requests targeted code or browser verification when needed. It can ask a second-opinion model to resolve consequential uncertainty. The orchestrator is one agent session across planning, consolidation, and referral, so it keeps what it has already read. If that session can't be continued, the turn starts a fresh one. The runner preserves each finding's origin and evidence through consolidation.
 
 Use Node.js and Git from the checkout to review. Resolve `R` to [scripts/runner.mjs](scripts/runner.mjs) relative to this skill. Fleet Review can run with one authenticated provider. When the user names providers or accounts, restrict `--providers` to their choices and use the matching CLI profiles. See [model classes](references/models.md) for the defaults and custom providers.
 
@@ -41,6 +41,7 @@ The new `import type { Edge }` sits between the class JSDoc and the class, so ed
 - The diff includes staged, unstaged, and eligible untracked files and is shared with the selected model providers. Check for secrets or files outside the review scope before starting.
 - Browser checks may use network access so they can reach a local app server and a headless browser for evidence. Screenshots and videos are saved in the run's `evidence` folder.
 - `wait` exit code 2 means the run is still in progress. The run's diff, prompts, raw output, and report are saved under the Git directory at the printed `Run dir` path.
+- The orchestrator's session is saved by its provider so later turns can continue it. It appears in that CLI's session history, such as `claude --resume`.
 - The dashboard stays up for two hours after the review finishes. Stop the runner to close it sooner.
 - When installing the skill, copy the entire folder so the runner can find its dashboard, roles, and prompts.
 

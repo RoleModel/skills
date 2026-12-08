@@ -40,36 +40,46 @@ h1{margin:0;font-size:20px;font-weight:600}
 .report-view .graphbox{display:none}
 .view-toggle{align-self:flex-end;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer}
 .graphbox{min-width:0;border:1px solid var(--line);border-radius:12px;overflow-x:auto}
-.graph{position:relative;width:1268px;margin:0 auto}
-.graph svg{position:absolute;left:24px;top:52px;overflow:visible}
+.graph{padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px}
+.spine-head{display:flex;gap:10px;align-items:baseline}
+.spine-head .colhead{position:static}
+.spine-head .mono{font-size:11px;color:var(--muted)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.step{display:grid;grid-template-columns:190px 1fr;gap:16px;position:relative;padding-bottom:18px}
+.step::before{content:"";position:absolute;left:7px;top:20px;bottom:-2px;width:2px;background:var(--line)}
+.step:last-child::before{display:none}
+.step.s-done::before{background:var(--green);opacity:.7}
+.turn{display:flex;gap:10px;align-items:flex-start;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.turn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.turn.sel .t{color:var(--blue)}
+.turn .d{width:16px;height:16px;border-radius:50%;flex:none;margin-top:1px;position:relative;z-index:1;background:var(--bg);border:2px solid #545D68}
+.step.s-done .d{background:var(--green);border-color:var(--green);box-shadow:0 0 8px rgba(63,185,80,.7)}
+.step.s-running .d{background:var(--green);border-color:var(--green);animation:glow 1.4s ease-in-out infinite}
+.step.s-failed .d{background:#F85149;border-color:#F85149}
+.step.s-skipped .d{border-style:dashed}
+.turn > span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.turn .t{font-weight:600;font-size:14px}
+.step.wait .t,.step.s-pending .t,.step.s-skipped .t{font-weight:500;color:var(--soft)}
+.turn .s{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted)}
+.step.s-running .turn .s{color:var(--green)}
+.step.s-failed .turn .s{color:var(--red)}
+.work{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.work .roles{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.work .glabel{position:static;width:64px;flex:none}
+.node.chip{position:static;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:8px;font-size:13px;text-decoration:none;max-width:100%}
+.chip .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.chip .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .m{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted);white-space:nowrap}
+.chip .eff{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.chip.st-pending{border-style:dashed;background:transparent}
+.chip.st-pending .dot{border:2px solid #545D68}
+.work .note{font-size:12px;color:var(--muted)}
 .colhead,.glabel{position:absolute;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.ln{fill:none;stroke-width:2}
-.ln.g{stroke:var(--green);opacity:.8;filter:drop-shadow(0 0 3px rgba(63,185,80,.55))}
-.ln.s{stroke:#30363D;stroke-dasharray:4 5}
-.ln.p{stroke:#484F58;stroke-dasharray:4 5}
-.ln.f{stroke:#F85149;stroke-dasharray:4 5;opacity:.7}
-.ln.r{stroke:var(--green);animation:flow 2s ease-in-out infinite alternate}
-@keyframes flow{from{opacity:.55}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.ln.r{animation:none}}
 @keyframes glow{0%,100%{box-shadow:0 0 6px rgba(63,185,80,.25)}50%{box-shadow:0 0 22px rgba(63,185,80,.6)}}
 .node{position:absolute;margin:0;font:inherit;color:var(--text);text-align:left;cursor:pointer;background:var(--panel);border:1px solid var(--border)}
 .node:hover{background:#1C232C}
 .node:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .node.sel{outline:2px solid var(--blue);outline-offset:3px}
-.big{border-radius:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 14px}
-.big .t{font-weight:600}
-.big .t small{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
-.big .m{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.big .pbar{display:block;height:4px;border-radius:2px;background:var(--line)}
-.st-running .pbar{background:linear-gradient(90deg,var(--line) 0,var(--green) 40%,var(--line) 80%);background-size:200% 100%;animation:sweep 1.6s linear infinite}
-.st-done .pbar{background:var(--green)}
-.st-failed .pbar{background:#F85149}
-.rn{position:static;width:100%;height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:8px;font-size:13px}
-.rn .dot{width:8px;height:8px;border-radius:50%;flex:none}
-.rn .nm{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rn .m{flex:none;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted)}
-.rn .eff{flex:none;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px}
-.rn .eff.xhigh{color:var(--amber);border-color:rgba(210,153,34,.45)}
 .st-pending .dot{border:2px solid #545D68}
 .st-pending{color:var(--soft)}
 .st-running{border-color:var(--green);animation:glow 1.4s ease-in-out infinite}
@@ -83,9 +93,6 @@ h1{margin:0;font-size:20px;font-weight:600}
 .st-failed{border-color:rgba(248,81,73,.7)}
 .st-failed .dot{background:#F85149}
 .st-failed .m{color:var(--red)}
-.big.st-pending{border-style:dashed;background:var(--bg)}
-.hub{position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid #545D68;background:var(--bg)}
-.hub.on{border:0;background:var(--green);box-shadow:0 0 10px rgba(63,185,80,.8)}
 aside{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere}
 .report-view aside{padding:clamp(16px,3vw,40px)}
 aside h2{margin:0;font-size:20px;font-weight:600}
@@ -156,7 +163,6 @@ let selected = null;
 let userPicked = false;
 let inspectorNode = null;
 let inspectorHtml = '';
-const GRAPH_WIDTH = 1268;
 
 function dur(ms) {
   if (ms == null || ms < 0) return '';
@@ -171,9 +177,6 @@ function clock(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit',
 function plural(n, w) { return `${n} ${w}${n === 1 ? '' : 's'}`; }
 const ended = (phase) => ['done', 'partial', 'failed'].includes(phase);
 
-function inEdge(st) { return st === 'running' || st === 'done' ? 'g' : st === 'skipped' ? 's' : st === 'failed' ? 'f' : 'p'; }
-function outEdge(st) { return st === 'running' ? 'r' : st === 'done' ? 'g' : st === 'failed' ? 'f' : 'p'; }
-function curve(x1, y1, x2, y2, cls) { const mx = (x1 + x2) / 2; return `<path class="ln ${cls}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"></path>`; }
 
 function roleMeta(n) {
   if (n.status === 'pending') return !n.triage ? 'awaiting triage' : 'queued';
@@ -236,72 +239,68 @@ function orchestrator(N) {
   };
 }
 
+// The orchestrator runs down the left as its own steps, and each step's work sits beside it.
 function renderGraph() {
-  const N = S.nodes;
+  const N = S.nodes, r = S.run;
   const core = S.roles.core.map((id) => N[id]);
   const cond = S.roles.conditional.map((id) => N[id]);
-  const step = 44;
-  const coreTop = 48;
-  const coreY = (i) => coreTop + i * step + 18;
-  const condLabel = coreTop + core.length * step + 20;
-  const condTop = condLabel + 22;
-  const condY = (j) => condTop + j * step + 18;
-  const H = condTop + cond.length * step;
-  const lane = 8, bottom = H + 20;
-  const O = orchestrator(N);
-  const mid = Math.round((coreY(0) + (cond.length ? condY(cond.length - 1) : coreY(core.length - 1))) / 2);
-    const triageDone = N.triage.status !== 'pending' && N.triage.status !== 'running';
-  const rolesAll = [...core, ...cond];
-  const reviewersDone = triageDone && rolesAll.every((n) => ['done', 'failed', 'skipped'].includes(n.status));
+  const roles = [...core, ...cond];
+  const active = roles.filter((n) => n.status !== 'skipped');
+  const checks = Object.values(N).filter((n) => /^(check|referral)-/.test(n.id));
+  const settled = (st) => ['done', 'failed', 'skipped'].includes(st);
+  const span = (nodes) => {
+    const started = nodes.map((n) => n.startedAt).filter(Boolean);
+    if (!started.length) return '';
+    const live = nodes.some((n) => n.status === 'running');
+    const finished = nodes.map((n) => n.finishedAt).filter(Boolean);
+    return dur((live || !finished.length ? Date.now() : Math.max(...finished)) - Math.min(...started));
+  };
+  const stepStatus = (nodes) => nodes.some((n) => n.status === 'running') ? 'running'
+    : nodes.some((n) => n.status === 'failed') ? 'failed'
+    : nodes.length && nodes.every((n) => settled(n.status)) ? (nodes.every((n) => n.status === 'skipped') ? 'skipped' : 'done')
+    : 'pending';
+  const meta = (st, nodes, done) => st === 'running' ? `running · ${span(nodes)}` : st === 'done' ? `${done || 'done'}${span(nodes) ? ' · ' + span(nodes) : ''}` : st;
 
-  let p = '';
-  p += curve(150, mid, 210, mid, inEdge(N.triage.status));
-  p += curve(380, mid, 420, mid, outEdge(N.triage.status));
-  core.forEach((n, i) => { p += curve(420, mid, 470, coreY(i), triageDone ? inEdge(n.status) : 'p'); });
-  cond.forEach((n, j) => { p += curve(420, mid, 470, condY(j), triageDone ? inEdge(n.status) : 'p'); });
-  rolesAll.forEach((n, k) => {
-    if (n.status === 'skipped') return;
-    const y = k < core.length ? coreY(k) : condY(k - core.length);
-    p += curve(750, y, 800, mid, outEdge(n.status));
-  });
-  // Findings loop back to the orchestrator under the reviewers.
-  p += `<path class="ln ${reviewersDone ? inEdge(N.sol.status) : 'p'}" d="M806 ${mid} Q820 ${mid} 820 ${mid + 14} L820 ${bottom - 14} Q820 ${bottom} 806 ${bottom} L284 ${bottom} Q270 ${bottom} 270 ${bottom - 14} L270 ${mid + 28}"></path>`;
-  // The orchestrator sends checks and the report over the top.
-  p += `<path class="ln ${outEdge(N.sol.status)}" d="M320 ${mid - 28} L320 ${lane + 14} Q320 ${lane} 334 ${lane} L1131 ${lane} Q1145 ${lane} 1145 ${lane + 14} L1145 ${mid - 28}"></path>`;
-  p += `<path class="ln ${inEdge(N.astra.status)}" d="M942 ${lane} L942 ${mid - 32}"></path>`;
-  p += curve(1034, mid, 1070, mid, outEdge(N.astra.status));
+  const plan = N.triage, merge = N.sol;
+  const findings = roles.reduce((a, n) => a + (n.findings || []).length, 0);
+  const groups = merge.output?.groups;
+  const reviewSt = !settled(plan.status) && plan.status !== 'skipped' ? 'pending' : stepStatus(active);
+  const checkNodes = [N.astra, ...checks, N.referral].filter(Boolean);
+  const checkSt = N.astra.status === 'skipped' && !N.referral ? 'skipped' : stepStatus(checkNodes.filter((n) => n.status !== 'pending' || n === N.astra));
+  const reportNodes = [N.fix, N.final].filter((n) => n && (n !== N.fix || r.includeFixes));
+  const steps = [
+    { title: 'Plan', st: plan.status === 'skipped' ? 'done' : plan.status, sub: meta(plan.status === 'skipped' ? 'done' : plan.status, [plan], plan.summary) },
+    { title: 'Wait for reviewers', wait: true, st: reviewSt, sub: meta(reviewSt, active, `${active.length} ran`) },
+    { title: 'Consolidate', st: merge.status, sub: meta(merge.status, [merge], groups && `${findings} → ${groups.length}`) },
+    { title: 'Check and refer', st: checkSt, sub: meta(checkSt, checkNodes, `${checks.length} ${checks.length === 1 ? 'check' : 'checks'}`) },
+    { title: 'Report', st: stepStatus(reportNodes), sub: meta(stepStatus(reportNodes), reportNodes) },
+  ];
 
   const sel = (id) => (id === selected ? ' sel' : '');
-  const big = (id, x, y, w, h, title, sub, bar, status = N[id].status) => {
-    return `<button type="button" class="node big st-${status}${sel(id)}" data-id="${id}" style="left:${x + 24}px;top:${y + 52}px;width:${w}px;height:${h}px">
-      <span class="t">${title}</span>${bar ? '<span class="pbar"></span>' : ''}<span class="m">${esc(sub)}</span></button>`;
-  };
-  const roleBtn = (n) => `<button type="button" class="node rn st-${n.status}${sel(n.id)}" data-id="${esc(n.id)}">
-      <span class="dot"></span><span class="nm">${esc(n.name)}</span>${n.effort ? `<span class="eff ${esc(n.effort)}">${esc(n.model)}</span>` : ''}<span class="m">${esc(roleMeta(n))}</span></button>`;
-  const r = S.run;
+  const chip = (id, status, label, sub = '', extra = '') => `<button type="button" class="node chip st-${status}${sel(id)}" data-id="${esc(id)}">
+      <span class="dot"></span><span class="nm">${label}</span>${extra}${sub ? `<span class="m">${esc(sub)}</span>` : ''}</button>`;
+  const roleChip = (n) => chip(n.id, n.status, esc(n.name), roleMeta(n), n.effort ? `<span class="eff ${esc(n.effort)}">${esc(n.model)}</span>` : '');
+  const ctx = r.context || {};
+  const work = [
+    [chip('diff', 'done', 'Diff', `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions}`),
+      ctx.pullRequest ? `<a class="node chip st-done" href="${esc(ctx.pullRequest.url)}" target="_blank" rel="noopener"><span class="dot"></span><span class="nm">PR #${esc(ctx.pullRequest.number)}</span></a>` : '',
+      ...(ctx.linear || []).map((i) => `<a class="node chip st-done" href="${esc(i.url || '#')}" target="_blank" rel="noopener"><span class="dot"></span><span class="nm">${esc(i.id)}</span></a>`),
+      r.roster ? `<span class="note">picked ${r.roster.core + r.roster.conditional} of ${roles.length} roles</span>` : ''].join(''),
+    `<div class="roles"><span class="glabel">Core</span>${core.map(roleChip).join('')}</div>${cond.length ? `<div class="roles"><span class="glabel">Optional</span>${cond.map(roleChip).join('')}</div>` : ''}`,
+    chip('orchestrator', merge.status, groups ? `${plural(findings, 'finding')} → ${plural(groups.length, 'unique finding')}` : findings ? `${plural(findings, 'finding')} to consolidate` : 'Findings',
+      merge.status === 'running' ? 'grouping duplicates' : ''),
+    checks.length ? checks.map((n) => chip(n.id, n.status, esc(n.name), n.status === 'running' ? elapsed(n) : n.status, n.model ? `<span class="eff">${esc(n.model)}</span>` : '')).join('')
+      : chip('astra', N.astra.status, 'Requested checks', N.astra.status === 'skipped' ? (N.astra.reason || 'none requested') : N.astra.status),
+    [chip('final', N.final.status, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status),
+      N.fix && r.includeFixes ? chip('fix', N.fix.status, 'Quick fixes', N.fix.reason ? 'skipped' : N.fix.status) : ''].join(''),
+  ];
 
   const graph = $('graph');
   const focusedId = graph.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-  graph.style.height = `${Math.max(bottom, mid + 98) + 52 + 24}px`;
-  graph.innerHTML = `
-    <div class="colhead" style="left:24px;top:20px">Diff</div>
-    <div class="colhead" style="left:234px;top:20px">Orchestrator</div>
-    <div class="colhead" style="left:494px;top:20px">Role reviewers</div>
-    <div class="colhead" style="left:874px;top:20px">Checks</div>
-    <div class="colhead" style="left:1094px;top:20px">Final</div>
-    <svg width="1220" height="${bottom + 4}" viewBox="0 0 1220 ${bottom + 4}" aria-hidden="true">${p}</svg>
-    ${big('diff', 0, mid - 28, 150, 56, 'Diff', `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions}`)}
-    ${big('orchestrator', 210, mid - 28, 170, 56, 'Review orchestrator', O.sub, false, O.status)}
-    <div class="hub${triageDone ? ' on' : ''}" style="left:${414 + 24}px;top:${mid - 6 + 52}px"></div>
-    <div class="glabel" style="left:${470 + 24}px;top:${coreTop - 22 + 52}px">Core reviewers</div>
-    <div style="position:absolute;left:${470 + 24}px;top:${coreTop + 52}px;width:280px;display:flex;flex-direction:column;gap:8px">${core.map(roleBtn).join('')}</div>
-    <div class="glabel" style="left:${470 + 24}px;top:${condLabel - 2 + 52}px">Optional reviewers</div>
-    <div style="position:absolute;left:${470 + 24}px;top:${condTop + 52}px;width:280px;display:flex;flex-direction:column;gap:8px">${cond.map(roleBtn).join('')}</div>
-    <div class="hub${reviewersDone ? ' on' : ''}" style="left:${794 + 24}px;top:${mid - 6 + 52}px"></div>
-    ${big('astra', 850, mid - 32, 184, 64, 'Requested checks', N.astra.status === 'running' ? 'Verifying' : N.astra.status, true)}
-    ${N.fix && S.run.includeFixes ? big('fix', 1070, mid + 42, 150, 56, 'Quick fixes', N.fix.status) : ''}
-    ${big('final', 1070, mid - 28, 150, 56, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status)}
-  `;
+  graph.innerHTML = `<div class="spine-head"><span class="colhead">Review orchestrator</span><span class="mono">${esc(plan.model || merge.model || '')}</span></div>
+    <ol class="steps">${steps.map((s, i) => `<li class="step s-${s.st}${s.wait ? ' wait' : ''}">
+      <button type="button" class="turn${sel('orchestrator')}" data-id="orchestrator"><span class="d"></span><span><span class="t">${s.title}</span><span class="s">${esc(s.sub || '')}</span></span></button>
+      <div class="work">${work[i]}</div></li>`).join('')}</ol>`;
   if (focusedId) graph.querySelector(`[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -493,10 +492,6 @@ $('view-toggle').addEventListener('click', () => {
   render();
 });
 
-new ResizeObserver(() => {
-  const width = $('graphbox').clientWidth;
-  if (width) $('graph').style.zoom = Math.max(.8, Math.min(1, width / GRAPH_WIDTH));
-}).observe($('graphbox'));
 
 function connect() {
   const es = new EventSource('/events');
