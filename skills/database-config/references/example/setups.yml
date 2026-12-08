@@ -1,0 +1,12 @@
+none:
+  before: {}
+  after: {}
+devcontainer:
+  before: { DATABASE_HOST: postgres, POSTGRES_PASSWORD: password }
+  after: { DB_HOST: postgres, POSTGRES_USER: postgres, POSTGRES_PASSWORD: password }
+ci:
+  before: { CI: "true", RAILS_ENV: test, POSTGRES_USER: root, POSTGRES_PASSWORD: password, DATABASE_HOST: localhost }
+  after: { CI: "true", RAILS_ENV: test, POSTGRES_USER: root, POSTGRES_PASSWORD: password, DB_HOST: localhost }
+copilot-setup-steps:
+  before: { RAILS_ENV: test, POSTGRES_USER: postgres, POSTGRES_PASSWORD: password, POSTGRES_HOST: localhost }
+  after: { RAILS_ENV: test, POSTGRES_USER: postgres, POSTGRES_PASSWORD: password, DB_HOST: localhost }

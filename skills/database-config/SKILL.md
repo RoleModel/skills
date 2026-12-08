@@ -18,6 +18,8 @@ metadata:
 
 The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `config/database.yml`. Every connection setting is read from ENV by `EnvValue`, a helper that the generator adds in `lib/env_value.rb`. When the user answers `n` to overwriting `config/database.yml`, this skill changes their file to match the template. It keeps the app's own settings.
 
+`SKILL_DIR` is the folder this SKILL.md was loaded from. `$SKILL_DIR/references/example/` has a full example: an older app's `config/database.yml`, devcontainer files and workflows in `before/`, and the same files after this skill in `after/`. Its `README.md` says why each line changed. Read its first table before you start. Make the same kinds of changes to the app's files, and keep the app's own names and databases. Read its second table at Step 4.
+
 ## Before you start
 
 1. Make sure that `lib/env_value.rb` exists. If it does not, stop. Ask the user to run `bin/rails generate rolemodel:dotenv` and to answer `n` when it asks to overwrite `config/database.yml`.
@@ -101,28 +103,16 @@ Keep the app's own settings:
 
 - Other databases, such as `reports`, `cable`, `queue` or a replica, with their `database`, `url`, `migrations_paths` and `replica` keys.
 - `<%= ENV['TEST_ENV_NUMBER'] %>` in test database names. Parallel tests need it.
-- A custom pool method. Put it on the template's pool line (`max_connections:`, or `pool:` below Rails 8.1), with a comment that says what it adds. For example: `max_connections: <%= MyApp.database_pool_size %>`.
+- A custom pool method. Put it on the template's pool line (`max_connections:`, or `pool:` below Rails 8.1), with a comment that says how its value differs from the template's. For example: `max_connections: <%= WidgetShop.database_pool_size %>`, as in the example.
 - A custom method that gives the same value as the template line, from the same key with the same default, is not custom. Use the template line, and tell the user that the method is not used now.
 
 Ask the user before you move or remove any other setting, for example `sslmode`, `prepared_statements`, `schema_search_path` or `reaping_frequency`. Ask also when a setting has no clear place. Do not guess.
 
 ## Step 4: Prove that nothing changed by accident
 
-Write `tmp/database-setups.yml`. It needs at least three setups: no settings, the devcontainer, and CI. Each setup has the ENV for the old file (`before`) and the ENV for the new file (`after`). In `after`, use the renamed keys from Step 1, and add each key that Step 2 added to that setup:
+Write `tmp/database-setups.yml`, with `$SKILL_DIR/references/example/setups.yml` as the model. It needs at least three setups: no settings, the devcontainer, and CI. Each setup has the ENV for the old file (`before`) and the ENV for the new file (`after`). In `after`, use the renamed keys from Step 1, and add each key that Step 2 added to that setup.
 
-```yaml
-none:
-  before: {}
-  after: {}
-devcontainer:
-  before: { POSTGRES_HOST: postgres, POSTGRES_PASSWORD: password }
-  after: { DB_HOST: postgres, POSTGRES_USER: postgres, POSTGRES_PASSWORD: password }
-ci:
-  before: { RAILS_ENV: test, POSTGRES_USER: postgres, POSTGRES_PASSWORD: password }
-  after: { RAILS_ENV: test, POSTGRES_USER: postgres, POSTGRES_PASSWORD: password }
-```
-
-Copy the values from the files that you found in Step 1. Add a setup for each other place that sets database keys, for example a Copilot setup workflow or Kamal. List every key that a setup needs, because the script ignores your shell's ENV, `.env` files and `env.rb`.
+Copy the values from the files that you found in Step 1. Add a setup for each other place that sets database keys, for example a Copilot setup workflow or Kamal. List every key that a setup needs, because the script ignores your shell's ENV, `.env` files, and Ruby files that set ENV, such as `env.rb` in the app's root folder.
 
 From the app's root folder, run:
 
@@ -130,9 +120,9 @@ From the app's root folder, run:
 bundle exec ruby "$SKILL_DIR/scripts/compare_database_yml.rb" tmp/database.before.yml config/database.yml tmp/database-setups.yml
 ```
 
-`$SKILL_DIR` is the folder this SKILL.md was loaded from. The script prints `same` or a diff for each setup. It ignores a key with no value, and `pool` renamed to `max_connections`, because neither changes how Rails connects.
+The script prints `same` or a diff for each setup. It treats a key set to nothing, such as `password:` with no ENV, as if it were missing. It treats `pool` and `max_connections` as the same key. Neither difference changes how Rails connects.
 
-Explain every line of every diff. A difference that you cannot explain is a bug in your change. Fix it and run the script again.
+Explain every line of every diff. The example's `README.md` explains its diffs, and one of them is a fix. A difference that you cannot explain is a bug in your change. Fix it and run the script again.
 
 ## Step 5: Report
 
