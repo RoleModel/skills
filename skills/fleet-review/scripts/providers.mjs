@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // The lead provider runs every stage. The first other available provider with an orchestrator
-// model cross-checks the lead's verdicts. With one provider, there is no cross-check.
+// model cross-checks the lead's verdicts, and one with a reviewer model shares reviewer roles.
+// With one provider, there is no cross-check and no sharing.
 export function resolveModels(file, selected, lead) {
   const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
   const order = selected?.split(',').map((name) => name.trim()) ?? Object.keys(catalog);
@@ -47,5 +48,15 @@ export function resolveModels(file, selected, lead) {
     return [tier, cfg];
   }));
   models.cross = pick('orchestrator', ranked.filter(([name]) => name !== models.orchestrator.provider));
+  // A second provider can lend one reviewer model. It runs reviewer roles at the lead's effort for
+  // the class, so the lead can share the work.
+  const lender = ranked.find(([name, provider]) => name !== models.orchestrator.provider && provider.reviewer);
+  if (lender) {
+    const [provider, { command, driver, reviewer }] = lender;
+    if (!Array.isArray(reviewer) || reviewer.length !== 2 || reviewer.some((value) => typeof value !== 'string' || !value)) {
+      throw new Error(`Invalid reviewer model configuration for ${provider}.`);
+    }
+    models.partner = { provider, driver, command, model: reviewer[0], name: reviewer[1] };
+  } else models.partner = null;
   return models;
 }
