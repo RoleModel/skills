@@ -45,7 +45,7 @@ h1{margin:0;font-size:20px;font-weight:600}
 .spine-head .colhead{position:static}
 .spine-head .mono{font-size:11px;color:var(--muted)}
 .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.step{display:grid;grid-template-columns:190px 1fr;gap:16px;position:relative;padding-bottom:18px}
+.step{display:grid;grid-template-columns:200px 1fr;gap:16px;position:relative;padding-bottom:18px}
 .step::before{content:"";position:absolute;left:7px;top:20px;bottom:-2px;width:2px;background:var(--line)}
 .step:last-child::before{display:none}
 .step.s-done::before{background:var(--green);opacity:.7}
@@ -74,6 +74,34 @@ h1{margin:0;font-size:20px;font-weight:600}
 .chip.st-pending{border-style:dashed;background:transparent}
 .chip.st-pending .dot{border:2px solid #545D68}
 .work .note{font-size:12px;color:var(--muted)}
+.work{display:block}
+.kv{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.turn .s{white-space:pre-line}
+.ledger{width:100%;border-collapse:collapse;font-size:13px}
+.ledger th{font-weight:500;color:var(--muted);text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:0 8px 6px}
+.ledger td{padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap}
+.ledger td:first-child{width:100%}
+.ledger .r{text-align:right}
+.ledger .mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;color:var(--muted)}
+.ledger .hit{color:var(--amber)}
+.ledger .live{color:var(--green)}
+.ledger tbody tr[data-id]{cursor:pointer}
+.ledger tbody tr[data-id]:hover{background:#1C232C}
+.ledger tbody tr[data-id]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.ledger tr.sel td{background:rgba(88,166,255,.10)}
+.ledger .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:1px}
+.ledger .r-done .dot{background:var(--green)}
+.ledger .r-running .dot{background:var(--green);box-shadow:0 0 8px rgba(63,185,80,.9)}
+.ledger .r-failed .dot{background:#F85149}
+.ledger .r-pending .dot,.ledger .r-skipped .dot{border:2px solid #545D68}
+.ledger .r-pending td,.ledger .r-skipped td{color:var(--soft)}
+.ledger .grp td{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding-top:10px;border-top:0}
+.skipline{font-size:12px;color:var(--muted);padding:8px 8px 0;white-space:normal}
+.skipline .skip{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.skipline .skip:hover,.skipline .skip.sel{color:var(--text);text-decoration:underline}
+.kv.summary{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--text);cursor:pointer;text-align:left}
+.kv.summary b{font-family:"JetBrains Mono",ui-monospace,monospace}
+.kv.summary:hover{text-decoration:underline}
 .colhead,.glabel{position:absolute;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 @keyframes glow{0%,100%{box-shadow:0 0 6px rgba(63,185,80,.25)}50%{box-shadow:0 0 22px rgba(63,185,80,.6)}}
 .node{position:absolute;margin:0;font:inherit;color:var(--text);text-align:left;cursor:pointer;background:var(--panel);border:1px solid var(--border)}
@@ -206,14 +234,14 @@ function evidenceHtml(files) {
 
 // Planning, consolidation and referral are one role, so the dashboard shows them as one block.
 function orchestrator(N) {
-  const parts = ['triage', 'sol', 'referral'].map((id) => N[id]).filter(Boolean);
+  const parts = ['triage', 'sol', 'referral', 'settle'].map((id) => N[id]).filter(Boolean);
   const plan = N.triage, merge = N.sol;
   const running = parts.find((p) => p.status === 'running');
   const groups = merge.output?.groups;
   let status, sub;
   if (running) {
     status = 'running';
-    sub = `${{ triage: 'planning', sol: 'consolidating', referral: 'referring' }[running.id]} · ${elapsed(running)}`;
+    sub = `${{ triage: 'planning', sol: 'consolidating', referral: 'referring', settle: 'settling' }[running.id]} · ${elapsed(running)}`;
   } else if (parts.some((p) => p.status === 'failed')) {
     status = 'failed';
     sub = 'failed';
@@ -239,14 +267,15 @@ function orchestrator(N) {
   };
 }
 
-// The orchestrator runs down the left as its own steps, and each step's work sits beside it.
+// The orchestrator runs down the left as its own steps. Each step's work sits beside it as a ledger.
 function renderGraph() {
   const N = S.nodes, r = S.run;
   const core = S.roles.core.map((id) => N[id]);
   const cond = S.roles.conditional.map((id) => N[id]);
   const roles = [...core, ...cond];
   const active = roles.filter((n) => n.status !== 'skipped');
-  const checks = Object.values(N).filter((n) => /^(check|referral)-/.test(n.id));
+  const skipped = roles.filter((n) => n.status === 'skipped');
+  const workers = Object.values(N).filter((n) => /^(check|referral|escalate)-/.test(n.id));
   const settled = (st) => ['done', 'failed', 'skipped'].includes(st);
   const span = (nodes) => {
     const started = nodes.map((n) => n.startedAt).filter(Boolean);
@@ -259,46 +288,65 @@ function renderGraph() {
     : nodes.some((n) => n.status === 'failed') ? 'failed'
     : nodes.length && nodes.every((n) => settled(n.status)) ? (nodes.every((n) => n.status === 'skipped') ? 'skipped' : 'done')
     : 'pending';
-  const meta = (st, nodes, done) => st === 'running' ? `running · ${span(nodes)}` : st === 'done' ? `${done || 'done'}${span(nodes) ? ' · ' + span(nodes) : ''}` : st;
+  const meta = (st, nodes, done) => st === 'running' ? `running · ${span(nodes)}` : st === 'done' ? [done, span(nodes)].filter(Boolean).join(' · ') : st;
+  const sel = (id) => (id === selected ? ' sel' : '');
 
   const plan = N.triage, merge = N.sol;
   const findings = roles.reduce((a, n) => a + (n.findings || []).length, 0);
   const groups = merge.output?.groups;
-  const reviewSt = !settled(plan.status) && plan.status !== 'skipped' ? 'pending' : stepStatus(active);
-  const checkNodes = [N.astra, ...checks, N.referral].filter(Boolean);
-  const checkSt = N.astra.status === 'skipped' && !N.referral ? 'skipped' : stepStatus(checkNodes.filter((n) => n.status !== 'pending' || n === N.astra));
+  const models = [...new Set(active.map((n) => n.model).filter(Boolean))];
+  const shared = models.length === 1 ? models[0] : '';
+  const reviewSt = !settled(plan.status) ? 'pending' : stepStatus(active);
+  const checkNodes = [N.astra, ...workers, N.cross, N.settle].filter((n) => n && (n.status !== 'pending' || n === N.astra || n === N.cross));
+  const checkSt = stepStatus(checkNodes);
   const reportNodes = [N.fix, N.final].filter((n) => n && (n !== N.fix || r.includeFixes));
+  const planSt = plan.status === 'skipped' ? 'done' : plan.status;
   const steps = [
-    { title: 'Plan', st: plan.status === 'skipped' ? 'done' : plan.status, sub: meta(plan.status === 'skipped' ? 'done' : plan.status, [plan], plan.summary) },
-    { title: 'Wait for reviewers', wait: true, st: reviewSt, sub: meta(reviewSt, active, `${active.length} ran`) },
-    { title: 'Consolidate', st: merge.status, sub: meta(merge.status, [merge], groups && `${findings} → ${groups.length}`) },
-    { title: 'Check and refer', st: checkSt, sub: meta(checkSt, checkNodes, `${checks.length} ${checks.length === 1 ? 'check' : 'checks'}`) },
+    { title: 'Plan', st: planSt, sub: meta(planSt, [plan]) },
+    { title: 'Reviewers', st: reviewSt, sub: [shared, meta(reviewSt, active)].filter(Boolean).join('\n') },
+    { title: 'Consolidate', st: merge.status, sub: meta(merge.status, [merge]) },
+    { title: 'Validate and cross-check', st: checkSt, sub: meta(checkSt, checkNodes) },
     { title: 'Report', st: stepStatus(reportNodes), sub: meta(stepStatus(reportNodes), reportNodes) },
   ];
 
-  const sel = (id) => (id === selected ? ' sel' : '');
-  const chip = (id, status, label, sub = '', extra = '') => `<button type="button" class="node chip st-${status}${sel(id)}" data-id="${esc(id)}">
-      <span class="dot"></span><span class="nm">${label}</span>${extra}${sub ? `<span class="m">${esc(sub)}</span>` : ''}</button>`;
-  const roleChip = (n) => chip(n.id, n.status, esc(n.name), roleMeta(n), n.effort ? `<span class="eff ${esc(n.effort)}">${esc(n.model)}</span>` : '');
+  const pill = (id, status, label, sub = '') => `<button type="button" class="node chip st-${status}${sel(id)}" data-id="${esc(id)}"><span class="dot"></span><span class="nm">${label}</span>${sub ? `<span class="m">${esc(sub)}</span>` : ''}</button>`;
+  const link = (href, label) => `<a class="node chip st-done" href="${esc(href || '#')}" target="_blank" rel="noopener"><span class="dot"></span><span class="nm">${esc(label)}</span></a>`;
+  const row = (n, cells) => `<tr class="r-${n.status}${sel(n.id)}" data-id="${esc(n.id)}" tabindex="0"><td><span class="dot"></span>${esc(n.name)}</td>${cells}</tr>`;
+  const time = (n) => `<td class="r mono${n.status === 'running' ? ' live' : ''}">${n.status === 'running' ? elapsed(n) : n.startedAt ? elapsed(n) : ''}</td>`;
+  const found = (n) => {
+    const c = (n.findings || []).length;
+    return `<td class="r mono${c ? ' hit' : ''}">${n.status === 'done' ? c : n.status === 'failed' ? 'failed' : n.status === 'pending' ? 'queued' : ''}</td>`;
+  };
+  const roleRows = (list) => list.map((n) => row(n, `${shared ? '' : `<td class="mono">${esc(n.model || '')}</td>`}${found(n)}${time(n)}`)).join('');
+  const span2 = shared ? 3 : 4;
   const ctx = r.context || {};
+  const counts = {};
+  for (const g of groups || []) counts[g.action] = (counts[g.action] || 0) + 1;
+  const breakdown = [['confirmed', 'confirmed'], ['verify_code', 'to verify'], ['verify_browser', 'to verify in browser'], ['second_opinion', 'for a second opinion'],
+    ['tidy', 'quick tidies'], ['behavior_note', 'behavior notes'], ['already_raised', 'already raised'], ['unverifiable', 'unverifiable'], ['low_risk', 'dropped']]
+    .filter(([k]) => counts[k]).map(([k, label]) => `${counts[k]} ${label}`).join(' · ');
+  const result = (n) => n.status === 'running' ? `<td class="r mono live">${elapsed(n)}</td>` : `<td class="r mono">${esc(n.summary || n.reason || n.status)}</td>`;
+  const checkRows = [
+    ...(workers.length ? workers : N.astra.status === 'skipped' ? [] : [N.astra]).map((n) => row(n, `<td class="mono">${esc(n.model || '')}</td>${result(n)}`)),
+    row({ ...N.cross, name: groups ? `Cross-check · ${plural(groups.length, 'verdict')}` : 'Cross-check' }, `<td class="mono">${esc(N.cross.model || '')}</td>${result(N.cross)}`),
+    N.settle ? row({ ...N.settle, id: 'orchestrator', name: 'Settle disagreements' }, `<td class="mono">${esc(N.settle.model || '')}</td>${result(N.settle)}`) : '',
+  ].join('');
+
   const work = [
-    [chip('diff', 'done', 'Diff', `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions}`),
-      ctx.pullRequest ? `<a class="node chip st-done" href="${esc(ctx.pullRequest.url)}" target="_blank" rel="noopener"><span class="dot"></span><span class="nm">PR #${esc(ctx.pullRequest.number)}</span></a>` : '',
-      ...(ctx.linear || []).map((i) => `<a class="node chip st-done" href="${esc(i.url || '#')}" target="_blank" rel="noopener"><span class="dot"></span><span class="nm">${esc(i.id)}</span></a>`),
-      r.roster ? `<span class="note">picked ${r.roster.core + r.roster.conditional} of ${roles.length} roles</span>` : ''].join(''),
-    `<div class="roles"><span class="glabel">Core</span>${core.map(roleChip).join('')}</div>${cond.length ? `<div class="roles"><span class="glabel">Optional</span>${cond.map(roleChip).join('')}</div>` : ''}`,
-    chip('orchestrator', merge.status, groups ? `${plural(findings, 'finding')} → ${plural(groups.length, 'unique finding')}` : findings ? `${plural(findings, 'finding')} to consolidate` : 'Findings',
-      merge.status === 'running' ? 'grouping duplicates' : ''),
-    checks.length ? checks.map((n) => chip(n.id, n.status, esc(n.name), n.status === 'running' ? elapsed(n) : n.status, n.model ? `<span class="eff">${esc(n.model)}</span>` : '')).join('')
-      : chip('astra', N.astra.status, 'Requested checks', N.astra.status === 'skipped' ? (N.astra.reason || 'none requested') : N.astra.status),
-    [chip('final', N.final.status, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status),
-      N.fix && r.includeFixes ? chip('fix', N.fix.status, 'Quick fixes', N.fix.reason ? 'skipped' : N.fix.status) : ''].join(''),
+    `<div class="kv">${pill('diff', 'done', 'Diff', `${plural(r.files, 'file')} · +${r.insertions} −${r.deletions}`)}${ctx.pullRequest ? link(ctx.pullRequest.url, `PR #${ctx.pullRequest.number}`) : ''}${(ctx.linear || []).map((i) => link(i.url, i.id)).join('')}${r.roster ? `<span class="note">${r.roster.core + r.roster.conditional} of ${roles.length} roles</span>` : ''}</div>`,
+    `<table class="ledger"><thead><tr><th>Role</th>${shared ? '' : '<th>Model</th>'}<th class="r">Found</th><th class="r">Time</th></tr></thead><tbody>
+      <tr class="grp"><td colspan="${span2}">Core</td></tr>${roleRows(core)}
+      ${cond.some((n) => n.status !== 'skipped') ? `<tr class="grp"><td colspan="${span2}">Optional</td></tr>${roleRows(cond.filter((n) => n.status !== 'skipped'))}` : ''}
+      </tbody></table>${skipped.length ? `<div class="skipline">Skipped ${skipped.length}: ${skipped.map((n) => `<button type="button" class="skip${sel(n.id)}" data-id="${esc(n.id)}">${esc(n.name)}</button>`).join(', ')}</div>` : ''}`,
+    `<button type="button" class="kv summary${sel('orchestrator')}" data-id="orchestrator">${groups ? `<b>${findings}</b> findings → <b>${groups.length}</b> unique<span class="note">${esc(breakdown)}</span>` : merge.status === 'running' ? `Grouping <b>${findings}</b> findings` : findings ? `<b>${findings}</b> findings to consolidate` : '<span class="note">Waiting for findings</span>'}</button>`,
+    `<table class="ledger"><thead><tr><th>Check</th><th>Model</th><th class="r">Result</th></tr></thead><tbody>${checkRows}</tbody></table>`,
+    `<div class="kv">${pill('final', N.final.status, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status)}${N.fix && r.includeFixes ? pill('fix', N.fix.status, 'Quick fixes', N.fix.reason ? 'skipped' : N.fix.status) : ''}</div>`,
   ];
 
   const graph = $('graph');
   const focusedId = graph.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   graph.innerHTML = `<div class="spine-head"><span class="colhead">Review orchestrator</span><span class="mono">${esc(plan.model || merge.model || '')}</span></div>
-    <ol class="steps">${steps.map((s, i) => `<li class="step s-${s.st}${s.wait ? ' wait' : ''}">
+    <ol class="steps">${steps.map((s, i) => `<li class="step s-${s.st}">
       <button type="button" class="turn${sel('orchestrator')}" data-id="orchestrator"><span class="d"></span><span><span class="t">${s.title}</span><span class="s">${esc(s.sub || '')}</span></span></button>
       <div class="work">${work[i]}</div></li>`).join('')}</ol>`;
   if (focusedId) graph.querySelector(`[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
@@ -344,7 +392,7 @@ function renderHeader() {
   $('stages').innerHTML = [
     stage('triage', 'Plan review', [N.triage]),
     stage('review', 'Reviewers', roles.filter((n) => n.status !== 'skipped')),
-    stage('validate', 'Consolidate and verify', [N.astra, N.sol]),
+    stage('validate', 'Consolidate, validate and cross-check', [N.sol, N.astra, N.cross].filter(Boolean)),
     stage('final', 'Final report', [N.fix, N.final].filter(Boolean)),
   ].join('');
 }
@@ -368,7 +416,7 @@ function renderInspector() {
   const N = S.nodes;
   const n = selected === 'orchestrator' ? orchestrator(N) : N[selected] || N.diff;
   const r = S.run;
-  const kindLabel = { input: 'Input', triage: 'Role selection', core: 'Core role', conditional: 'Optional role', orchestrator: 'Plans, consolidates and refers', validator: 'Verification', fix: 'Autofix', final: 'Final' }[n.kind] || '';
+  const kindLabel = { input: 'Input', triage: 'Role selection', core: 'Core role', conditional: 'Optional role', orchestrator: 'Plans, consolidates and settles', crosscheck: 'Cross-check', validator: 'Verification', fix: 'Autofix', final: 'Final' }[n.kind] || '';
   const statusText = n.status === 'running' ? `running · ${elapsed(n)}` : n.status === 'done' ? `done${n.startedAt ? ' · ' + elapsed(n) : ''}` : n.status;
   let h = `<div style="display:flex;flex-direction:column;gap:6px">
     <span class="eyebrow">${kindLabel}</span><h2>${esc(n.name)}</h2>
@@ -417,6 +465,11 @@ function renderInspector() {
       ${x.already_raised ? `<span class="sub">Already raised: <a href="${esc(x.already_raised)}" target="_blank" rel="noopener">${esc(x.already_raised)}</a></span>` : ''}
       ${evidenceHtml(x.evidence_files)}<span class="loc">${esc(x.location)}</span></div></div>`).join('');
   }
+  if (n.kind === 'crosscheck' && n.status === 'skipped') h += `<p class="empty">${esc(n.reason || 'Not run.')}</p>`;
+  if (n.kind === 'crosscheck' && n.reviews?.length) {
+    h += `<h3>Reviews</h3>` + n.reviews.map((x) => `<div class="card"><span class="verdict ${x.stance === 'agree' ? 'v-confirmed' : 'v-unverifiable'}">${x.stance === 'agree' ? 'agrees' : 'disagrees'}</span><div class="body">
+      <span><span class="mono" style="color:var(--muted)">${esc(x.id)}</span> ${esc(x.title || '')}</span>${x.stance === 'agree' ? '' : `<span class="sub">Proposes ${esc(verdictLabel(x.proposed))}. ${esc(x.reason)}</span>`}${evidenceHtml(x.evidence_files)}</div></div>`).join('');
+  }
   if (n.id === 'final' && S.final) {
     const sec = (title, color, items, tag = null, hideEmpty = false) => (hideEmpty && !(items || []).length) ? '' : `<div class="bucket"><h4 style="color:${color}">${title} · ${(items || []).length}</h4>${(items || []).length ? items.map((it) => findingCard({ ...it, problem: it.summary }, it.check ? `<span class="sub">${esc(it.check)}</span>` : '', tag)).join('') : '<p class="empty">None.</p>'}</div>`;
     h += sec('Confirmed', 'var(--green)', [...S.final.confirmed_both, ...S.final.confirmed_one]);
@@ -458,7 +511,7 @@ function autoSelect() {
   const N = S.nodes;
   if (N.final.status === 'done' || (ended(S.run.phase) && S.final)) { selected = 'final'; return; }
   const status = (id) => (id === 'orchestrator' ? orchestrator(N).status : N[id]?.status);
-  const running = [...S.roles.core, ...S.roles.conditional, 'orchestrator', 'astra', 'final'].find((id) => status(id) === 'running');
+  const running = [...S.roles.core, ...S.roles.conditional, 'orchestrator', 'astra', 'cross', 'final'].find((id) => status(id) === 'running');
   if (!selected || status(selected) !== 'running') selected = running || selected || 'diff';
 }
 
@@ -484,6 +537,11 @@ $('graph').addEventListener('click', (e) => {
   userPicked = true;
   render();
   if ($('main').classList.contains('report-view')) $('inspector').focus();
+});
+
+$('graph').addEventListener('keydown', (e) => {
+  const row = e.target.closest('tr[data-id]');
+  if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
 });
 
 $('view-toggle').addEventListener('click', () => {

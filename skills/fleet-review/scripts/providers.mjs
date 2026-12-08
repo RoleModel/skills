@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function resolveModels(file, selected) {
+// The lead provider runs every stage. The first other available provider with an orchestrator
+// model cross-checks the lead's verdicts. With one provider, there is no cross-check.
+export function resolveModels(file, selected, lead) {
   const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
   const order = selected?.split(',').map((name) => name.trim()) ?? Object.keys(catalog);
+  if (lead && !order.includes(lead)) {
+    if (!catalog[lead]) throw new Error(`Unknown Fleet Review provider: ${lead}.`);
+    if (selected) throw new Error(`The lead provider ${lead} is not in --providers.`);
+  }
   const available = order.map((name) => {
     const provider = catalog[name];
     if (!provider) throw new Error(`Unknown Fleet Review provider: ${name}.`);
@@ -16,18 +22,16 @@ export function resolveModels(file, selected) {
         return fs.statSync(file).isFile();
       } catch { return false; }
     });
-    if (!found && selected) throw new Error(`No executable found for Fleet Review provider ${name}: ${command}.`);
+    if (!found && (selected || name === lead)) throw new Error(`No executable found for Fleet Review provider ${name}: ${command}.`);
     return found;
   });
-  if (!available.length) throw new Error('Fleet Review needs an authenticated provider CLI on PATH. Install Claude, Codex, or Antigravity, or supply a model map.');
+  if (!available.length) throw new Error('Fleet Review needs an authenticated provider CLI on PATH. Install Claude or Codex, or supply a model map.');
 
-  return Object.fromEntries(['focused', 'standard', 'orchestrator', 'second-opinion'].map((tier) => {
-    // Preserve Astra medium as the default referral when Codex is available.
-    const candidates = !selected && tier === 'second-opinion'
-      ? [...available.filter(([name]) => name === 'codex'), ...available.filter(([name]) => name !== 'codex')]
-      : available;
+  const leadName = lead ?? available[0][0];
+  const ranked = [...available.filter(([name]) => name === leadName), ...available.filter(([name]) => name !== leadName)];
+  const pick = (tier, candidates) => {
     const option = candidates.find(([, provider]) => provider.tiers?.[tier]);
-    if (!option) throw new Error(`The selected providers have no ${tier} model configured.`);
+    if (!option) return null;
     const [provider, { command, driver, tiers }] = option;
     const choice = tiers[tier];
     if (!['claude', 'codex', 'agy', 'json'].includes(driver) || !Array.isArray(choice) ||
@@ -35,6 +39,13 @@ export function resolveModels(file, selected) {
       throw new Error(`Invalid ${tier} model configuration for ${provider}.`);
     }
     const [model, effort, name] = choice;
-    return [tier, { provider, driver, command, model, effort, label: `${name} · ${effort}` }];
+    return { provider, driver, command, model, effort, label: `${name} · ${effort}` };
+  };
+  const models = Object.fromEntries(['focused', 'standard', 'orchestrator', 'second-opinion'].map((tier) => {
+    const cfg = pick(tier, ranked);
+    if (!cfg) throw new Error(`The selected providers have no ${tier} model configured.`);
+    return [tier, cfg];
   }));
+  models.cross = pick('orchestrator', ranked.filter(([name]) => name !== models.orchestrator.provider));
+  return models;
 }

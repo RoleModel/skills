@@ -18,15 +18,5 @@
       "orchestrator": ["gpt-6.2-sol", "high", "Sol"],
       "second-opinion": ["gpt-6-astra", "medium", "Astra"]
     }
-  },
-  "antigravity": {
-    "command": "agy",
-    "driver": "agy",
-    "tiers": {
-      "focused": ["claude-sonnet-5-5", "medium", "Sonnet 5.5"],
-      "standard": ["claude-sonnet-5-5", "medium", "Sonnet 5.5"],
-      "orchestrator": ["gemini-4-neon", "high", "Gemini 4 Neon"],
-      "second-opinion": ["gemini-4-neon", "xhigh", "Gemini 4 Neon"]
-    }
   }
 }
