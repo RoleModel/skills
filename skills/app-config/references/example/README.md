@@ -1,6 +1,6 @@
 # Example: widget_shop
 
-A full example of the change that this skill makes. `before/` has an older app's files. `after/` has the same files after the skill. To see every change, run:
+A full example of the database change that `references/database.md` makes. `before/` has an older app's files. `after/` has the same files after those steps. To see every change, run:
 
 ```bash
 diff -ru "$SKILL_DIR/references/example/before" "$SKILL_DIR/references/example/after"
@@ -14,9 +14,9 @@ The app has two databases, `primary` and `reports`. In `before/`, `database.yml`
 |---|---|---|
 | All files | `DATABASE_HOST` and `POSTGRES_HOST` become `DB_HOST`. `DATABASE_USER` becomes `POSTGRES_USER`. | These are the gem's names. |
 | `config/database.yml` | The `default:` block is the template's. | Every connection setting now comes from ENV through `EnvValue`. |
-| | `pool: <%= WidgetShop.database_pool_size %>` becomes the template's `max_connections:` line, which uses `EnvValue`. | The template line reads `DB_POOL`, or else adds 2 to `RAILS_MAX_THREADS` for background threads. This app runs Rails 8.1, which reads `max_connections`. Step 3 removes the method, because nothing else calls it. |
+| | `pool: <%= WidgetShop.database_pool_size %>` becomes the template's `max_connections:` line, which uses `EnvValue`. | The template line reads `DB_POOL`, or else adds 2 to `RAILS_MAX_THREADS` for background threads. This app runs Rails 8.1, which reads `max_connections`. Step 3 of `database.md` removes the method, because nothing else calls it. |
 | | `connect_timeout`, `statement_timeout` and `lock_timeout` become the template's `EnvValue` lines. | The old `ENV.fetch` and literal values gave the same defaults: 15, `15s` and `10s`. |
-| | The `<% if ENV.has_key?("POSTGRES_USER") %>` block in `test:` is gone. | Older `rolemodel:github` versions added it. Step 3 of the skill removes it. |
+| | The `<% if ENV.has_key?("POSTGRES_USER") %>` block in `test:` is gone. | Older `rolemodel:github` versions added it. Step 3 of `database.md` removes it. |
 | | The `reports` databases, `migrations_paths`, `url:` and `TEST_ENV_NUMBER` stay. | They are the app's own settings. |
 | `.devcontainer/devcontainer.json` | `POSTGRES_USER: postgres` is new. | The old file fell back to `postgres` when no user was set. The template has no fallback user. |
 | `.devcontainer/compose.yaml` | No change. | No database key needs renaming here. The `postgres` service's `POSTGRES_USER` and `POSTGRES_PASSWORD` belong to the Postgres image, so leave them. The `rails-app` service sets no database keys. |
@@ -24,7 +24,7 @@ The app has two databases, `primary` and `reports`. In `before/`, `database.yml`
 
 ## What changes when the app connects
 
-Step 4 of the skill checks what Rails reads in each place the app runs, with the ENV from the files above. For this example:
+Step 4 of `database.md` checks what Rails reads in each place the app runs, with the ENV from the files above. For this example:
 
 | Setup | Change | Why |
 |---|---|---|
