@@ -1,6 +1,6 @@
 ---
 name: database-config
-description: Moves a Rails app's existing config/database.yml to the file that the rolemodel:dotenv generator writes, and renames the app's database ENV keys to the gem's names (DB_HOST, DB_PORT, POSTGRES_USER, POSTGRES_PASSWORD, DB_POOL, DB_CONNECT_TIMEOUT, DB_STATEMENT_TIMEOUT, DB_LOCK_TIMEOUT). Use when rolemodel:dotenv prints "Use the database-config skill to update config/database.yml", or when the user asks to update, migrate or clean up database.yml, or to rename POSTGRES_HOST, DATABASE_HOST or DATABASE_USER.
+description: Moves a Rails app's existing config/database.yml to the file that the rolemodel:dotenv generator writes, and renames the app's database ENV keys to the gem's names, such as DB_HOST and POSTGRES_USER. Use when rolemodel:dotenv prints "Use the database-config skill to update config/database.yml", or when the user asks to update, migrate or clean up database.yml, or to rename POSTGRES_HOST, DATABASE_HOST or DATABASE_USER.
 license: MIT
 metadata:
   triggers:
@@ -16,9 +16,9 @@ metadata:
 
 # database-config
 
-The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `config/database.yml`. Every connection setting is read from ENV by `EnvValue`, a helper that the generator adds in `lib/env_value.rb`. When the user answers `n` to overwriting `config/database.yml`, this skill changes their file to match the template. It keeps the app's own database names and extra databases. Every connection setting moves to the template's `EnvValue` line.
+The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `config/database.yml`. Every connection setting is read from ENV by `EnvValue`, a helper that the generator adds in `lib/env_value.rb`. When the user answers `n` to overwriting `config/database.yml`, this skill changes their file to match the template. It keeps the app's own database names and extra databases.
 
-`SKILL_DIR` is the folder this SKILL.md was loaded from. `$SKILL_DIR/references/example/` has a full example: an older app's `config/database.yml`, devcontainer files and workflows in `before/`, and the same files after this skill in `after/`. Its `README.md` says why each line changed. Read its first table before you start. Make the same kinds of changes to the app's files, and keep the app's own names and databases. Read its second table at Step 4.
+`SKILL_DIR` is the folder this SKILL.md was loaded from. `$SKILL_DIR/references/example/` has a full example: an older app's `config/database.yml`, devcontainer files and workflows in `before/`, and the same files after this skill in `after/`. Its `README.md` says why each line changed. Read its first table before you start. Make the same kinds of changes to the app's files, and keep the app's own names and databases. The template in the installed gem wins over the example's copy of the `default:` block.
 
 ## Before you start
 
@@ -32,13 +32,8 @@ The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `co
    If the gem has no such file, the app's `rolemodel-rails` is too old. Stop and tell the user.
 
    The generator runs the template as ERB. Its `<%%=` lines become `<%=` in the app's file, so write them as `<%=`. Lines with `<%= app_name %>` or `solid_databases` make the database names and the Solid databases. Keep the app's own names and databases there.
-3. Save the old file. Step 4 needs it:
-
-   ```bash
-   mkdir -p tmp && cp config/database.yml tmp/database.before.yml
-   ```
-
-4. Find the Rails version with `bundle exec rails -v`. Rails 8.1 and later read `max_connections`. Older Rails read only `pool`, so below 8.1 write `pool:` where the template has `max_connections:`.
+3. Find the Rails version with `bundle exec rails -v`. Rails 8.1 and later read `max_connections`. Older Rails read only `pool`, so below 8.1 write `pool:` where the template has `max_connections:`.
+4. Save what Rails reads now, for the check in Step 4. Run the Step 4 command with no settings, and once for each place that sets database keys (the devcontainer, CI and any other workflow), with that place's keys under their old names. Save each output in `tmp/`, for example `tmp/db-before-ci.txt`.
 
 ## Step 1: Find the database keys that the app uses
 
@@ -52,7 +47,7 @@ grep -rnE 'POSTGRES_|DATABASE_|DB_|PG[A-Z]+|RAILS_MAX_THREADS' \
 
 Also read the env of any shared workflow that `.github/workflows` calls with `uses:`. For example, `RoleModel/actions/.github/workflows/rails-ci.yml` sets `POSTGRES_USER` and `POSTGRES_PASSWORD`.
 
-Rename each old key to the gem's key everywhere it is set or read:
+Rename each old key to the gem's key everywhere it is set or read. These are the old keys seen in RoleModel apps. Any other key that the old `default:` block reads for a connection setting is renamed the same way, to the key that the template's line for that setting reads.
 
 | Old keys seen in RoleModel apps | Gem key |
 |---|---|
@@ -84,21 +79,8 @@ Do not put the fallback back into `database.yml`.
 
 ## Step 3: Change config/database.yml
 
-1. Replace the `default: &default` block, and the comment above it, with the template's. Copy each line, with the two changes from Before you start: write `<%%=` as `<%=`, and below Rails 8.1 write `pool:` for `max_connections:`. Remove every old line in the default block, including app lines below the template's. Every connection setting uses the template's `EnvValue` line, whatever the old file had there: a literal value, `ENV.fetch`, `ENV[]` or an app method.
-
-   | Setting | ENV key that the template line reads |
-   |---|---|
-   | `host` | `DB_HOST` |
-   | `port` | `DB_PORT` |
-   | `username` | `POSTGRES_USER` |
-   | `password` | `POSTGRES_PASSWORD` |
-   | `connect_timeout` | `DB_CONNECT_TIMEOUT` |
-   | `max_connections` (`pool` below Rails 8.1) | `DB_POOL`, or else `RAILS_MAX_THREADS` + 2 |
-   | `variables: statement_timeout` | `DB_STATEMENT_TIMEOUT` |
-   | `variables: lock_timeout` | `DB_LOCK_TIMEOUT` |
-
-   For example, `pool: <%= WidgetShop.database_pool_size %>` and `statement_timeout: 15s` both become the template's lines. Keep an app method that the old file called until Step 5.
-2. In every other block, remove each key that the default block now sets: `adapter`, `encoding`, `host`, `port`, `username`, `password`, `connect_timeout`, `pool` and `max_connections`.
+1. Replace the `default: &default` block, and the comment above it, with the template's. Copy each line, with the two changes from Before you start: write `<%%=` as `<%=`, and below Rails 8.1 write `pool:` for `max_connections:`. Remove every old line in the default block, including app lines below the template's. Every setting that the template's default block sets uses the template's `EnvValue` line, whatever the old file had there: a literal value, `ENV.fetch`, `ENV[]` or an app method. For example, `pool: <%= WidgetShop.database_pool_size %>` and `statement_timeout: 15s` both become the template's lines.
+2. In every other block that has `<<: *default`, look at each key that the template's default block sets, and at `pool`. Remove the key when its value is a copy of the old default block's line. Keep a value that differs from the old default line, such as a replica's own host or user, and ask the user whether it should read its own ENV key. A block without `<<: *default` keeps all its keys: ask the user whether it should use `*default`.
 3. If another block has its own `variables:`, ask the user what to do with it. That key replaces the whole `variables:` map of the default block, because `<<: *default` merges only top-level keys. The template's statement and lock timeouts live in that map, so that block would lose them.
 4. Remove the block that older versions of `rolemodel:github` put in `test:`:
 
@@ -111,6 +93,7 @@ Do not put the fallback back into `database.yml`.
    ```
 
    The template does the same thing: it uses `localhost` when `POSTGRES_USER` is set.
+5. For each app method that the old file called, such as `WidgetShop.database_pool_size`: if it could return a value other than the template line's on any host, including production, note the old value for the report. Then search for other callers (`grep -rn database_pool_size app config lib spec`, with the method's name). If there are none, remove the method and its specs.
 
 Keep the app's own databases and test names:
 
@@ -119,48 +102,35 @@ Keep the app's own databases and test names:
 
 Ask the user before you move or remove any other setting, for example `sslmode`, `prepared_statements`, `schema_search_path` or `reaping_frequency`. Ask also when a setting has no clear place. Do not guess.
 
-## Step 4: Prove that nothing changed by accident
+## Step 4: Check the change
 
-Write `tmp/database-setups.yml`, with `$SKILL_DIR/references/example/setups.yml` as the model. It needs at least three setups: no settings, the devcontainer, and CI. Each setup has the ENV for the old file (`before`) and the ENV for the new file (`after`). In `after`, use the renamed keys from Step 1, and add each key that Step 2 added to that setup.
+1. Run this command again for each setup from Before you start, now with the new key names and the keys that Step 2 added. It prints what Rails reads for every database in every environment. `RAILS_ENV=test` keeps dotenv from loading `.env.local`.
 
-Copy the values from the files that you found in Step 1. Add a setup for each other place that sets database keys, for example a Copilot setup workflow or Kamal. List every key that a setup needs, because the script ignores your shell's ENV, `.env` files, and Ruby files that set ENV, such as `env.rb` in the app's root folder.
+   ```bash
+   RAILS_ENV=test DB_HOST=postgres POSTGRES_USER=postgres POSTGRES_PASSWORD=password \
+     bin/rails runner 'ActiveRecord::Base.configurations.configurations.each { |c| puts "#{c.env_name}.#{c.name}: #{c.configuration_hash.sort.to_h}" }'
+   ```
 
-From the app's root folder, run:
+   Compare each output with the saved one, for example with `diff tmp/db-before-ci.txt tmp/db-after-ci.txt`. A key with no value, such as `port: nil`, and `pool` renamed to `max_connections` do not change the connection. Expect other changes like those in the second table of the example's `README.md`. A change is right when the setup now gets the user or host that it sets, as in the example's CI row. A change that you cannot explain is a bug in your edit. Fix it.
+2. Run `bin/rails db:prepare` on this computer. Ask the user to rebuild the devcontainer and run `bin/rails db:prepare` there.
+3. Push, and wait for CI. If CI cannot connect, compare its output from item 1 again.
 
-```bash
-bundle exec ruby "$SKILL_DIR/scripts/compare_database_yml.rb" tmp/database.before.yml config/database.yml tmp/database-setups.yml
-```
-
-The script prints `same` or a diff for each setup. It treats a key set to nothing, such as `password:` with no ENV, as if it were missing. It treats `pool` and `max_connections` as the same key. Neither difference changes how Rails connects.
-
-Explain every line of every diff. The example's `README.md` explains its diffs, and one of them is a fix. A difference that you cannot explain is a bug in your change. Fix it and run the script again.
-
-## Step 5: Remove methods that the file no longer calls
-
-The compare in Step 4 renders the old file, so it needs the app methods that the old file calls. Now remove each one that nothing else calls:
-
-1. Search the app for other callers, with the method's name in place of `database_pool_size`: `grep -rn database_pool_size app config lib spec`.
-2. If nothing else calls it, remove the method and its specs.
-3. If the method could return a value other than the template line's on any host, including production, tell the user the old value. For a pool, they can set `DB_POOL` to it on that host.
-
-## Step 6: Report
+## Step 5: Report
 
 Tell the user:
 
 - The files that you changed.
 - Each key that you renamed, and where.
 - Each key that the user must rename on a production or staging host, before the deploy.
-- Each `PG*` key that you found, and where.
-- The compare output for each setup, and the reason for each difference.
+- Each `PG*` key that you found, and where. The PostgreSQL client reads them, and they can change the connection when `DB_HOST` or `POSTGRES_USER` is unset.
+- Each change from Step 4, and why.
 - The lines each developer adds to `.env.local`, if a fallback went away.
-- The methods that you removed.
+- The methods that you removed, and each old value that a method returned and the template line does not, with the ENV key that sets it on that host.
 - Each setting that you asked about, and the answer.
 
-Delete `tmp/database.before.yml` and `tmp/database-setups.yml` when the user is done with them.
+Delete the `tmp/db-*.txt` files when the user is done with them.
 
 ## Gotchas
 
-- **The devcontainer loses its user.** Old files often had `ENV.fetch('POSTGRES_USER') { 'postgres' }`, so `devcontainer.json` set only the host and password. After the change, the app connects as the container's login user and fails. Step 2 adds `POSTGRES_USER` to `containerEnv`. The `none` setup in Step 4 shows this difference, and it is expected.
-- **The CI env is not in the app's workflow file.** `ci.yml` often calls a shared workflow with `uses:`, and the database keys live there. Read that workflow before you write the `ci` setup.
-- **A leftover `pool:` beside `max_connections:`.** On Rails 8.1, when they have different values, Rails raises an error. When they match, nothing warns you. Remove the old `pool:`.
-- **`bin/` scripts that set `POSTGRES_PORT` or similar for their own use.** They match the Step 1 search, but the app never reads them. Leave them.
+- **The devcontainer app cannot connect after the change.** It connects as the container's login user. Old files fell back to `postgres`, so `devcontainer.json` never set `POSTGRES_USER`. Step 2 adds it.
+- **Rails 8.1 raises an error about `pool` and `max_connections`.** An old `pool:` was left beside `max_connections:` with a different value. When the values match, Rails says nothing. On Rails 8.1 and later, remove any old `pool:`.
