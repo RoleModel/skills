@@ -48,7 +48,7 @@ The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `co
    db_config() {
      env $(env | grep -oE '^(POSTGRES_|DATABASE_|DB_|PG|RAILS_MAX_THREADS)[A-Z_]*' | sed 's/^/-u /') \
        RAILS_ENV=test "$@" \
-       bin/rails runner 'ActiveRecord::Base.configurations.configurations.each { |c| h = c.configuration_hash.compact; h[:max_connections] = h.delete(:pool) if h.key?(:pool) && !h.key?(:max_connections); puts "#{c.env_name}.#{c.name}: #{h.sort.to_h}" }'
+       bin/rails runner 'ActiveRecord::Base.configurations.configurations.each { |c| next if c.env_name == "default"; h = c.configuration_hash.compact; h[:max_connections] = h.delete(:pool) if h.key?(:pool) && !h.key?(:max_connections); puts "#{c.env_name}.#{c.name}: #{h.sort.to_h}" }'
    }
    ```
 
@@ -70,7 +70,7 @@ grep -rnE 'POSTGRES_|DATABASE_|DB_|PG[A-Z]+|RAILS_MAX_THREADS' \
   $(find . -maxdepth 1 -name '.env*' -type f) bin/setup bin/docker-setup README.md docs 2>/dev/null
 ```
 
-Also search the body of each app method that `database.yml` calls, for example a pool size method in `config/application.rb`. List every ENV key it reads.
+The search above does not look inside app methods. Open each app method that `database.yml` calls, for example a pool size method in `config/application.rb`, and read its body, and the body of each method it calls. List every ENV key it reads, such as `GOOD_JOB_MAX_THREADS` or `GOOD_JOB_QUEUES`, and add each one to the `grep` pattern in `tmp/db_config.sh` (Before you start, item 5).
 
 Also read the env of any shared workflow that `.github/workflows` calls with `uses:`. Those keys count as CI's keys when you run `db_config` for CI. Do not edit the shared workflow. For example, `RoleModel/actions/.github/workflows/rails-ci.yml` sets `POSTGRES_USER` and `POSTGRES_PASSWORD`. To read `uses: OWNER/REPO/PATH@TAG`, run:
 
@@ -128,7 +128,7 @@ Do not put the fallback back into `database.yml`.
    The template does the same thing: it uses `localhost` when `POSTGRES_USER` is set.
 5. For each app method that the old file called for a setting, such as a pool size method:
    - If it always returns what the template line gives with the key unset, use the template's line. Search for other callers (`grep -rn database_pool_size app config lib spec`, with the method's name). If there are none, remove the method and its specs. If there are other callers, keep the method, but do not call it from `database.yml`. The example's `WidgetShop.database_pool_size` is this case.
-   - If it can return something else, keep it as the app's default in the template's line. Put the method call inside the `{ }` of the template's line, in place of the template's default value. This is the app's own default, not one of the fallbacks from Step 2:
+   - If it can return something else, keep it as the app's default in the template's line. Put the method call inside the `{ }` of the template's line, in place of the template's default value. This is the app's own default, not one of the fallbacks from Step 2. Reword the template's comment above the line to say what the method counts, or remove the comment:
 
      ```yaml
      max_connections: <%= EnvValue.integer('DB_POOL') { WidgetShop.database_pool_size } %>
