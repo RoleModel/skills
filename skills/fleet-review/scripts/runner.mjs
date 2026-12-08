@@ -732,27 +732,23 @@ async function runStage(node, cfg, prompt, schema, checkpoints, options, context
   return node.output;
 }
 
-// The lead's reviewer for a class, or the second provider's reviewer model at the same effort.
+// The lead's reviewer for a class, or the second provider's model for the same class.
 function reviewerFor(tier, side) {
-  const lead = models[tier];
-  if (side !== 'partner' || !models.partner) return lead;
-  const p = models.partner;
-  return { provider: p.provider, driver: p.driver, command: p.command, model: p.model, effort: lead.effort, label: `${p.name} · ${lead.effort}` };
+  return side === 'partner' && models.partner ? models.partner[tier] : models[tier];
 }
 
 function reviewerSplit() {
   if (!models.partner) return '';
-  const lead = models.standard.label.split(' · ')[0];
-  return `\n\nTwo reviewer models are available: ${lead} (\`lead\`) and ${models.partner.name} (\`partner\`). Each runs at the effort of ` +
-    `the class you pick. Split the roles, core roles included, so ${models.partner.name} carries a real share. Give ${lead} ` +
-    `the trickier or higher-stakes roles, where a miss would matter most, and ${models.partner.name} the narrower or more ` +
-    `routine ones. Set \`reviewer\` on every role.`;
+  const name = (cfg) => cfg.label.split(' · ')[0];
+  return `\n\nTwo reviewer providers are available: ${name(models.focused)} (\`lead\`) and ${name(models.partner.focused)} ` +
+    `(\`partner\`). Each runs at the effort of the class you pick. Split the roles, core roles included, about evenly between ` +
+    `them, and set \`reviewer\` on every role.`;
 }
 
 async function runTriage(roles, checkpoints) {
   const node = state.nodes.triage;
   const out = Object.fromEntries(roles.core.map((r) => [r.id, {
-    applies: true, tier: 'focused', side: 'lead', reviewer: models.focused.label,
+    applies: true, tier: 'standard', side: 'lead', reviewer: models.standard.label,
     reason: 'Core review role.', needsContext: r.id === 'scope',
   }]));
   if (!roles.conditional.length) {
@@ -1461,7 +1457,7 @@ function preflight() {
   const { models } = selectModels();
   console.log(`Branch: ${d.branch}\nBase: ${d.base} (merge base ${d.mergeBase.slice(0, 12)})\nDiff: ${d.files} file${d.files === 1 ? '' : 's'}, +${d.insertions} -${d.deletions}${d.untracked ? ` (includes ${d.untracked} untracked)` : ''}`);
   console.log(`Review orchestrator: ${models.orchestrator.label} via ${models.orchestrator.provider}`);
-  if (models.partner) console.log(`Shared reviewers: ${models.partner.name} via ${models.partner.provider} takes some reviewer roles`);
+  if (models.partner) console.log(`Shared reviewers: ${models.partner.focused.label} or ${models.partner.standard.label} via ${models.partner.provider}`);
   console.log(models.cross ? `Cross-check: ${models.cross.label} via ${models.cross.provider}` : 'Cross-check: skipped, only one provider is available');
   if (context.pullRequest) console.log(`Pull request: ${context.pullRequest.url}`);
   const issues = linearReferences(context, d);
