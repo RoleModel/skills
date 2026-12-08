@@ -22,7 +22,7 @@ The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `co
 
 ## Before you start
 
-1. Make sure that `lib/env_value.rb` exists. If it does not, stop. Ask the user to run `bin/rails generate rolemodel:dotenv` and to answer `n` when it asks to overwrite `config/database.yml`.
+1. Make sure that `lib/env_value.rb` exists and defines `def integer`. The template calls `EnvValue.integer`. If the file is missing or older, stop. Ask the user to run `bin/rails generate rolemodel:dotenv`, to answer `y` when it asks to overwrite `lib/env_value.rb`, and to answer `n` when it asks to overwrite `config/database.yml`.
 2. Find the template in the installed gem, and read it:
 
    ```bash
