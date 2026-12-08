@@ -103,7 +103,7 @@ Keep the app's own settings:
 
 - Other databases, such as `reports`, `cable`, `queue` or a replica, with their `database`, `url`, `migrations_paths` and `replica` keys.
 - `<%= ENV['TEST_ENV_NUMBER'] %>` in test database names. Parallel tests need it.
-- A custom pool method. Put it on the template's pool line (`max_connections:`, or `pool:` below Rails 8.1), with a comment that says how its value differs from the template's. For example: `max_connections: <%= WidgetShop.database_pool_size %>`, as in the example.
+- A custom pool method. Put it on the template's pool line (`max_connections:`, or `pool:` below Rails 8.1), with a comment that says how its value differs from the template's. For example, a method that adds a connection for each job queue thread to `DB_POOL`. A pool line that reads only `DB_POOL` or `RAILS_MAX_THREADS` is not custom: use the template's line, as the example does.
 - A custom method that gives the same value as the template line, from the same key with the same default, is not custom. Use the template line, and tell the user that the method is not used now.
 
 Ask the user before you move or remove any other setting, for example `sslmode`, `prepared_statements`, `schema_search_path` or `reaping_frequency`. Ask also when a setting has no clear place. Do not guess.

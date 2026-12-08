@@ -1,7 +1,7 @@
 default: &default
   adapter: postgresql
   encoding: unicode
-  pool: <%= WidgetShop.database_pool_size %>
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
   connect_timeout: <%= ENV.fetch('DB_CONNECT_TIMEOUT', 15).to_i %>
   username: <%= ENV.fetch('DATABASE_USER') { 'postgres' } %>
   password: <%= ENV.fetch('POSTGRES_PASSWORD') { nil } %>
