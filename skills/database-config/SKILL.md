@@ -39,8 +39,26 @@ The `rolemodel:dotenv` generator in the `rolemodel-rails` gem writes a whole `co
      [ -d spec ] && { diff -q "$T/spec/lib/env_value_spec.rb" spec/lib/env_value_spec.rb || cp "$T/spec/lib/env_value_spec.rb" spec/lib/env_value_spec.rb; }
      ```
 3. Read `$T/config/database.yml.tt`. The generator runs it as ERB. Its `<%%=` lines become `<%=` in the app's file, so write them as `<%=`. Lines with `<%= app_name %>` or `solid_databases` make the database names and the Solid databases. Keep the app's own names and databases there.
-4. Find the Rails version with `bundle exec rails -v`. Rails 8.1 and later read `max_connections`. Older Rails read only `pool`, so below 8.1 write `pool:` where the template has `max_connections:`.
-5. Save what Rails reads now, for the check in Step 4. Run the Step 4 command with no settings, and once for each place that sets database keys (the devcontainer, CI and any other workflow), with that place's keys under their old names. Save each output in `tmp/`, for example `tmp/db-before-ci.txt`.
+4. Find the Rails version with `bin/rails -v`. Rails 8.1 and later read `max_connections`. Older Rails read only `pool`, so below 8.1 write `pool:` where the template has `max_connections:`.
+5. Save what Rails reads now, for the check in Step 4. First run the searches in Step 1, without renaming anything yet. They find each place that sets database keys, and the keys that each app method in `database.yml` reads.
+
+   Save this shell function in `tmp/db_config.sh`. It prints what Rails reads for every database in every environment, one line each. It removes the database keys that your shell sets, so only the keys you pass count. It drops keys with no value, treats `pool` and `max_connections` as one key, and sorts the keys, so `diff` shows only real changes. `RAILS_ENV=test` keeps dotenv from loading `.env.local`. If an app method reads a key that does not start with `POSTGRES_`, `DATABASE_`, `DB_`, `PG` or `RAILS_MAX_THREADS`, such as `GOOD_JOB_MAX_THREADS`, add it to the `grep` pattern. Run `source tmp/db_config.sh` in each new shell before you call `db_config`.
+
+   ```bash
+   db_config() {
+     env $(env | grep -oE '^(POSTGRES_|DATABASE_|DB_|PG|RAILS_MAX_THREADS)[A-Z_]*' | sed 's/^/-u /') \
+       RAILS_ENV=test "$@" \
+       bin/rails runner 'ActiveRecord::Base.configurations.configurations.each { |c| h = c.configuration_hash.compact; h[:max_connections] = h.delete(:pool) if h.key?(:pool) && !h.key?(:max_connections); puts "#{c.env_name}.#{c.name}: #{h.sort.to_h}" }'
+   }
+   ```
+
+   Run it with no settings, and once for each place that sets database keys (the devcontainer, CI and any other workflow), with that place's keys under their old names:
+
+   ```bash
+   source tmp/db_config.sh
+   db_config > tmp/db-before-none.txt
+   db_config POSTGRES_HOST=postgres POSTGRES_PASSWORD=password > tmp/db-before-devcontainer.txt
+   ```
 
 ## Step 1: Find the database keys that the app uses
 
@@ -48,11 +66,17 @@ Search these places:
 
 ```bash
 grep -rnE 'POSTGRES_|DATABASE_|DB_|PG[A-Z]+|RAILS_MAX_THREADS' \
-  config/database.yml .devcontainer .github/workflows config/deploy.yml app.json .env.* \
-  bin/setup bin/docker-setup README.md docs 2>/dev/null
+  config/database.yml .devcontainer .github/workflows config/deploy.yml app.json \
+  $(find . -maxdepth 1 -name '.env*' -type f) bin/setup bin/docker-setup README.md docs 2>/dev/null
 ```
 
-Also read the env of any shared workflow that `.github/workflows` calls with `uses:`. For example, `RoleModel/actions/.github/workflows/rails-ci.yml` sets `POSTGRES_USER` and `POSTGRES_PASSWORD`.
+Also search the body of each app method that `database.yml` calls, for example a pool size method in `config/application.rb`. List every ENV key it reads.
+
+Also read the env of any shared workflow that `.github/workflows` calls with `uses:`. Those keys count as CI's keys when you run `db_config` for CI. Do not edit the shared workflow. For example, `RoleModel/actions/.github/workflows/rails-ci.yml` sets `POSTGRES_USER` and `POSTGRES_PASSWORD`. To read `uses: OWNER/REPO/PATH@TAG`, run:
+
+```bash
+gh api "repos/OWNER/REPO/contents/PATH?ref=TAG" --jq .content | base64 -d
+```
 
 Rename each old key to the gem's key everywhere it is set or read. These are the old keys seen in RoleModel apps. Any other key that the old `default:` block reads for a connection setting is renamed the same way, to the key that the template's line for that setting reads.
 
@@ -86,7 +110,7 @@ Do not put the fallback back into `database.yml`.
 
 ## Step 3: Change config/database.yml
 
-1. Replace the `default: &default` block, and the comment above it, with the template's. Copy each line, with the two changes from Before you start: write `<%%=` as `<%=`, and below Rails 8.1 write `pool:` for `max_connections:`. Remove every old line in the default block, including app lines below the template's. Every setting that the template's default block sets uses the template's `EnvValue` line, whatever the old file had there: a literal value, `ENV.fetch`, `ENV[]` or an app method. For example, `pool: <%= WidgetShop.database_pool_size %>` and `statement_timeout: 15s` both become the template's lines.
+1. Replace the `default: &default` block, and the comment above it, with the template's. Copy each line, with the two changes from Before you start, items 3 and 4: write `<%%=` as `<%=`, and below Rails 8.1 write `pool:` for `max_connections:`. Remove every old line that sets a key that the template's default block sets. For any other key in the old default block, such as `sslmode`, ask the user (see the end of this step). Every setting that the template's default block sets uses the template's `EnvValue` line, whatever the old file had there: a literal value, `ENV.fetch`, `ENV[]` or an app method. For example, `statement_timeout: 15s` becomes the template's line. If the old line called an app method, item 5 says whether the method stays.
 2. In every other block that has `<<: *default`, look at each key that the template's default block sets, and at `pool`. Remove the key when its value is a copy of the old default block's line. Keep a value that differs from the old default line, such as a replica's own host or user, and ask the user whether it should read its own ENV key. A block without `<<: *default` keeps all its keys: ask the user whether it should use `*default`.
 
    Then pull duplicates up into the default block. Remove any key that gives the same value as the new default block, such as `encoding: unicode`. If every block that uses `*default` sets a key to the same value, move that key into the default block once, below the template's lines, and remove the copies. Do not move `database`, `url` or `migrations_paths`: they differ for each database.
@@ -102,7 +126,16 @@ Do not put the fallback back into `database.yml`.
    ```
 
    The template does the same thing: it uses `localhost` when `POSTGRES_USER` is set.
-5. For each app method that the old file called, such as `WidgetShop.database_pool_size`: if it could return a value other than the template line's on any host, including production, note the old value for the report. Then search for other callers (`grep -rn database_pool_size app config lib spec`, with the method's name). If there are none, remove the method and its specs.
+5. For each app method that the old file called for a setting, such as a pool size method:
+   - If it always returns what the template line gives with the key unset, use the template's line. Search for other callers (`grep -rn database_pool_size app config lib spec`, with the method's name). If there are none, remove the method and its specs. If there are other callers, keep the method, but do not call it from `database.yml`. The example's `WidgetShop.database_pool_size` is this case.
+   - If it can return something else, keep it as the app's default in the template's line. Put the method call inside the `{ }` of the template's line, in place of the template's default value. This is the app's own default, not one of the fallbacks from Step 2:
+
+     ```yaml
+     max_connections: <%= EnvValue.integer('DB_POOL') { WidgetShop.database_pool_size } %>
+     connect_timeout: <%= EnvValue.integer('DB_CONNECT_TIMEOUT') { WidgetShop.connect_timeout } %>
+     ```
+
+     Remove the method's own read of the key, under its old or new name (such as `ENV['DB_POOL_SIZE']` or `ENV['DB_POOL']`), because `EnvValue` reads it now. Keep the rest of its calculation, and change its specs to match. Production keeps the same value, so the user does not need to set the key there.
 
 Keep the app's own databases and test names:
 
@@ -113,14 +146,17 @@ Ask the user before you move or remove any other setting, for example `sslmode`,
 
 ## Step 4: Check the change
 
-1. Run this command again for each setup from Before you start, now with the new key names and the keys that Step 2 added. It prints what Rails reads for every database in every environment. `RAILS_ENV=test` keeps dotenv from loading `.env.local`.
+1. Run `db_config` from Before you start again for each setup, now with the new key names and the keys that Step 2 added. Compare each output with the saved one:
 
    ```bash
-   RAILS_ENV=test DB_HOST=postgres POSTGRES_USER=postgres POSTGRES_PASSWORD=password \
-     bin/rails runner 'ActiveRecord::Base.configurations.configurations.each { |c| puts "#{c.env_name}.#{c.name}: #{c.configuration_hash.sort.to_h}" }'
+   source tmp/db_config.sh
+   db_config > tmp/db-after-none.txt
+   db_config DB_HOST=postgres POSTGRES_USER=postgres POSTGRES_PASSWORD=password > tmp/db-after-devcontainer.txt
+   diff tmp/db-before-none.txt tmp/db-after-none.txt
+   diff tmp/db-before-devcontainer.txt tmp/db-after-devcontainer.txt
    ```
 
-   Compare each output with the saved one, for example with `diff tmp/db-before-ci.txt tmp/db-after-ci.txt`. A key with no value, such as `port: nil`, and `pool` renamed to `max_connections` do not change the connection. Expect other changes like those in the second table of the example's `README.md`. A change is right when the setup now gets the user or host that it sets, as in the example's CI row. A change that you cannot explain is a bug in your edit. Fix it.
+   Expect changes like those in the second table of the example's `README.md`. A change is right when the setup now gets the user or host that it sets, as in the example's CI row, or when it loses a fallback that Step 2 removed, as in the no-settings run. A change that you cannot explain is a bug in your edit. Fix it.
 2. Run `bin/rails db:prepare` on this computer. Ask the user to rebuild the devcontainer and run `bin/rails db:prepare` there.
 3. Push, and wait for CI. If CI cannot connect, compare its output from item 1 again.
 
@@ -134,7 +170,7 @@ Tell the user:
 - Each `PG*` key that you found, and where. The PostgreSQL client reads them, and they can change the connection when `DB_HOST` or `POSTGRES_USER` is unset.
 - Each change from Step 4, and why.
 - The lines each developer adds to `.env.local`, if a fallback went away.
-- The methods that you removed, and each old value that a method returned and the template line does not, with the ENV key that sets it on that host.
+- The methods that you removed, the methods that you kept in a template line, and the methods that you kept only for other callers.
 - Each setting that you asked about, and the answer.
 
 Delete the `tmp/db-*.txt` files when the user is done with them.
