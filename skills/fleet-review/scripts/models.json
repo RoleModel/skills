@@ -1,0 +1,22 @@
+{
+  "claude": {
+    "command": "claude",
+    "driver": "claude",
+    "tiers": {
+      "focused": ["claude-sonnet-5-5", "medium", "Sonnet 5.5"],
+      "standard": ["claude-sonnet-5-5", "high", "Sonnet 5.5"],
+      "orchestrator": ["claude-opus-5-5", "medium", "Opus 5.5"],
+      "second-opinion": ["claude-fable-5-2", "medium", "Fable 5.2"]
+    }
+  },
+  "codex": {
+    "command": "codex",
+    "driver": "codex",
+    "tiers": {
+      "focused": ["gpt-6.1-terra", "medium", "Terra"],
+      "standard": ["gpt-6.1-terra", "high", "Terra"],
+      "orchestrator": ["gpt-6.2-sol", "high", "Sol"],
+      "second-opinion": ["gpt-6-astra", "medium", "Astra"]
+    }
+  }
+}
