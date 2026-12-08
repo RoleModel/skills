@@ -51,7 +51,7 @@ h1{margin:0;font-size:20px;font-weight:600}
 .step.s-done::before{background:var(--green);opacity:.7}
 .turn{display:flex;gap:10px;align-items:flex-start;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:6px}
 .turn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.turn.sel .t{color:var(--blue)}
+.turn.sel .d{outline:2px solid var(--blue);outline-offset:2px}
 .turn .d{width:16px;height:16px;border-radius:50%;flex:none;margin-top:1px;position:relative;z-index:1;background:var(--bg);border:2px solid #545D68}
 .step.s-done .d{background:var(--green);border-color:var(--green);box-shadow:0 0 8px rgba(63,185,80,.7)}
 .step.s-running .d{background:var(--green);border-color:var(--green);animation:glow 1.4s ease-in-out infinite}
