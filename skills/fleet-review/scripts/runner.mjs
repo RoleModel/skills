@@ -317,18 +317,18 @@ function readSavedState(dir) {
 // ---- schemas (strict, so both providers accept them) ----------------------------------------
 const SEVERITY = { type: 'string', enum: ['high', 'med', 'low'] };
 
-// With a second provider's reviewer, triage also says which reviewer takes each role.
+// Triage gives every role a class. With a second provider's reviewer, it also picks the reviewer.
 function triageSchema(conditionalIds, coreIds, shared) {
   const reviewer = { type: 'string', enum: ['lead', 'partner'] };
   const core = {
     type: 'array',
     items: {
-      type: 'object', additionalProperties: false, required: ['role', 'reviewer'],
-      properties: { role: { type: 'string', enum: coreIds }, reviewer },
+      type: 'object', additionalProperties: false, required: ['role', 'tier', ...(shared ? ['reviewer'] : [])],
+      properties: { role: { type: 'string', enum: coreIds }, tier: { type: 'string', enum: CONDITIONAL_TIERS }, ...(shared ? { reviewer } : {}) },
     },
   };
   return {
-    type: 'object', additionalProperties: false, required: shared ? ['conditional', 'core'] : ['conditional'],
+    type: 'object', additionalProperties: false, required: ['conditional', 'core'],
     properties: {
       conditional: {
         type: 'array',
@@ -342,7 +342,7 @@ function triageSchema(conditionalIds, coreIds, shared) {
           },
         },
       },
-      ...(shared ? { core } : {}),
+      core,
     },
   };
 }
@@ -746,13 +746,13 @@ function reviewerSplit() {
   return `\n\nTwo reviewer models are available: ${lead} (\`lead\`) and ${models.partner.name} (\`partner\`). Each runs at the effort of ` +
     `the class you pick. Split the roles, core roles included, so ${models.partner.name} carries a real share. Give ${lead} ` +
     `the trickier or higher-stakes roles, where a miss would matter most, and ${models.partner.name} the narrower or more ` +
-    `routine ones. Set \`reviewer\` on every conditional role and list every core role in \`core\` with its reviewer.`;
+    `routine ones. Set \`reviewer\` on every role.`;
 }
 
 async function runTriage(roles, checkpoints) {
   const node = state.nodes.triage;
   const out = Object.fromEntries(roles.core.map((r) => [r.id, {
-    applies: true, tier: 'standard', side: 'lead', reviewer: models.standard.label,
+    applies: true, tier: 'focused', side: 'lead', reviewer: models.focused.label,
     reason: 'Core review role.', needsContext: r.id === 'scope',
   }]));
   if (!roles.conditional.length) {
@@ -774,7 +774,10 @@ async function runTriage(roles, checkpoints) {
   }
   for (const choice of plan?.core || []) {
     const d = out[choice.role];
-    if (d && choice.reviewer === 'partner') Object.assign(d, { side: 'partner', reviewer: reviewerFor(d.tier, 'partner').label });
+    if (!d) continue;
+    if (CONDITIONAL_TIERS.includes(choice.tier)) d.tier = choice.tier;
+    if (choice.reviewer === 'partner') d.side = 'partner';
+    d.reviewer = reviewerFor(d.tier, d.side).label;
   }
   node.decisions = out;
   node.summary = roles.conditional.filter((r) => out[r.id].applies).length + ' of ' + roles.conditional.length + ' apply';
@@ -1162,7 +1165,7 @@ async function applyQuickFixes(groups) {
     git(['worktree', 'add', '--detach', checkout, head], { cwd: repo });
     const prompt = fill(readPrompt('fix'), { groupsJson: JSON.stringify(
       tidy.map(({ id, title, reason, fix, fix_files }) => ({ id, title, reason, fix, fix_files }))) });
-    const out = await runAgent(node, models.standard, prompt, FIX_SCHEMA, { cwd: checkout, access: 'fix', timeout: TIMEOUTS.role });
+    const out = await runAgent(node, models.focused, prompt, FIX_SCHEMA, { cwd: checkout, access: 'fix', timeout: TIMEOUTS.role });
     if (!out.ok) return;
     const completed = new Map((out.output.completed ?? [])
       .filter((item) => ['passed', 'not_run'].includes(item.check_status)).map((item) => [item.id, item]));

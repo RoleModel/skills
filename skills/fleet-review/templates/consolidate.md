@@ -9,7 +9,7 @@ First group reports of the same underlying problem. Retain every finding ID exac
 - Use `verify_code` for a focused source check, test, or reproduction when the evidence still matters. Use `verify_browser` when running the app could change the verdict or materially clarify the evidence.
 - Use `second_opinion` when an independent expert could resolve a consequential uncertainty. Use `unverifiable` when evidence is missing and another check is unlikely to resolve it.
 
-For a requested check, describe what the reviewer must answer in `question`. Use the cheapest adequate `tier` from focused, standard, orchestrator, and second-opinion. Reserve second-opinion for consequential uncertainty. Leave question and fix empty when unused. Use empty strings and arrays for unused fields.
+For a requested check, describe what the reviewer must answer in `question`. Use the cheapest adequate `tier` from focused, standard, orchestrator, and second-opinion. Default to focused. Use standard only when a focused check can't answer the question. Reserve second-opinion for consequential uncertainty. Leave question and fix empty when unused. Use empty strings and arrays for unused fields.
 
 Findings and any completed checks:
 

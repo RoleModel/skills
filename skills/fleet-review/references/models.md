@@ -4,8 +4,8 @@ These matches are starting assignments. Select the lowest adequate class for the
 
 | Class | Job | Claude | Codex |
 | --- | --- | --- | --- |
-| Focused | Narrow optional reviews and focused verification | Sonnet 5.5 medium | Terra high |
-| Standard | Core roles, deeper optional reviews, autofix | Sonnet 5.5 high | Terra high |
+| Focused | Default for reviewer roles, verification, and autofix | Sonnet 5.5 medium | Terra high |
+| Standard | Rare: a role or check that needs deep reasoning about the diff | Sonnet 5.5 high | Terra high |
 | Orchestrator | Plan the review, dedupe, decide what needs evidence, and cross-check another provider's verdicts | Opus 5.5 medium | Sol high |
 | Second opinion | Settle consequential uncertainty the orchestrator can't | Fable 5.2 medium | Astra medium |
 
