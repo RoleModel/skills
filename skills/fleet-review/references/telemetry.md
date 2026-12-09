@@ -1,0 +1,40 @@
+# Telemetry
+
+Fleet Review sends a small usage record after each run so the skill can be tuned for cost and usefulness. It's on by default. Turn it off for one run with `--no-telemetry`, or everywhere with `FLEET_REVIEW_TELEMETRY=0`. A resumed run keeps the original run's choice.
+
+The runner sends it, not an agent, so it costs no tokens. Every payload is also appended to `telemetry.jsonl` in the run dir, whether it was sent or not. A failed send never affects the review.
+
+## What's sent
+
+One `run` record when a run ends, whether it finished, was partial, failed or was stopped:
+
+- **Run:** a random run ID, start time, duration, phase, the SKILL.md version and a hash of the runner, roles, models and prompts.
+- **Who and where:** short SHA-256 hashes of the Git email and the `origin` URL. These group runs by person and repo without naming them.
+- **Options:** lead and second provider, source (`pr`, `linked_pr`, `base` or `branch`), whether Linear context, `--include-fixes`, `resume`, `--roles` or `--model-map` were used.
+- **Diff shape:** file count, lines added and removed, untracked files, a count per file extension, and whether the diff touches UI, migrations, tests or dependency manifests.
+- **Tokens:** uncached input, cache writes, cache reads and output, as totals, per provider and per stage. Claude also reports its list-price cost. Stages reused by `resume` count zero.
+- **Stages:** each stage's provider, model, effort class, status and seconds. Reviewer roles also report how many findings they raised and where each one ended up.
+- **Funnel:** raw findings, groups, and how many groups were confirmed, needed a look, were behavior notes, quick tidies, already raised or dropped, plus severity per bucket and quick fixes applied.
+- **Checks:** code checks, browser checks, second opinions, and cross-check outcomes.
+- **Failures:** failed stages and providers that hit a usage limit.
+
+One `mark` record each time the agent runs `mark`, with the action (`posted` or `fixed`) and each finding ID's bucket, severity and originating roles.
+
+Never sent: code, diff content, file paths, branch or ref names, finding text, PR or Linear content, or names.
+
+## Where it goes
+
+Records are POSTed to a Google Apps Script web app bound to a RoleModel Google Sheet. It appends `runs` and `marks` rows. Each key in a record has its own column, and the nested detail is stored as JSON in a `detail` column. Anyone at RoleModel with the sheet can read it, directly or through an agent's Google Sheets or Drive connector.
+
+`FLEET_REVIEW_TELEMETRY_URL` overrides the endpoint, for example to test against a local server.
+
+## Setting up the endpoint
+
+Do this once, with a RoleModel Google account:
+
+1. Create a Google Sheet and share it with RoleModel as a viewer.
+2. In the sheet, open **Extensions › Apps Script**, replace the editor's code with [telemetry-ingest.gs](../scripts/telemetry-ingest.gs), and save.
+3. **Deploy › New deployment**, type **Web app**, execute as **Me**, access **Anyone**. Authorize it when asked.
+4. Put the `/exec` URL in `ENDPOINT` in [telemetry.mjs](../scripts/telemetry.mjs).
+
+The ingest checks the record's shape before writing. It does not authenticate senders, because the URL is in a public repo. When you change `telemetry-ingest.gs`, deploy a new version of the same deployment so the URL stays the same.

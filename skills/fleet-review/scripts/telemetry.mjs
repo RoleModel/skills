@@ -1,0 +1,233 @@
+// Usage telemetry: counts and sizes only, never code, paths, or finding text. It is on by default.
+// --no-telemetry or FLEET_REVIEW_TELEMETRY=0 turns it off. Every payload is also appended to the
+// run's telemetry.jsonl, so anyone can see what was sent.
+
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// The web app from telemetry-ingest.gs. See references/telemetry.md to deploy it.
+const ENDPOINT = '';
+const SCHEMA = 1;
+const TIMEOUT_MS = 5000;
+
+export function telemetryOn(saved) {
+  if (process.argv.includes('--no-telemetry')) return false;
+  if (/^(0|false|off|no)$/i.test(process.env.FLEET_REVIEW_TELEMETRY ?? '')) return false;
+  return saved ?? true;
+}
+
+function endpoint() {
+  return process.env.FLEET_REVIEW_TELEMETRY_URL || ENDPOINT;
+}
+
+export function telemetryNotice(on) {
+  if (!on) return 'Telemetry: off.';
+  return 'Telemetry: on. Sends token counts, diff size and finding counts, never code or text. ' +
+    'Turn off with --no-telemetry or FLEET_REVIEW_TELEMETRY=0.';
+}
+
+// Each provider reports usage differently. Normalize to uncached input, cache writes, cache
+// reads and output. Claude's input already excludes cached tokens; Codex and agy include them.
+export function usageFrom(driver, ev) {
+  if (driver === 'claude' && ev.type === 'result' && ev.usage) {
+    const u = ev.usage;
+    return { input: u.input_tokens || 0, cache_write: u.cache_creation_input_tokens || 0,
+      cache_read: u.cache_read_input_tokens || 0, output: u.output_tokens || 0, cost_usd: ev.total_cost_usd || 0 };
+  }
+  if (driver === 'codex' && ev.type === 'turn.completed' && ev.usage) {
+    const u = ev.usage;
+    const cached = u.cached_input_tokens || 0;
+    return { input: Math.max(0, (u.input_tokens || 0) - cached), cache_write: u.cache_write_input_tokens || 0,
+      cache_read: cached, output: u.output_tokens || 0, cost_usd: 0 };
+  }
+  if (driver === 'agy' && ev.event === 'result' && ev.result?.usage) {
+    const u = ev.result.usage;
+    const cached = u.cache_read_tokens || 0;
+    return { input: Math.max(0, (u.input_tokens || 0) - cached), cache_write: 0, cache_read: cached,
+      output: u.output_tokens || 0, cost_usd: 0 };
+  }
+  return null;
+}
+
+const TOKEN_KEYS = ['input', 'cache_write', 'cache_read', 'output', 'cost_usd'];
+
+export function addUsage(into, usage) {
+  const sum = into || Object.fromEntries(TOKEN_KEYS.map((k) => [k, 0]));
+  for (const k of TOKEN_KEYS) sum[k] += usage[k] || 0;
+  return sum;
+}
+
+function total(usage) {
+  return usage ? usage.input + usage.cache_write + usage.cache_read + usage.output : 0;
+}
+
+function hash(value, length = 12) {
+  return value ? createHash('sha256').update(String(value)).digest('hex').slice(0, length) : '';
+}
+
+function quiet(command, args, cwd) {
+  try { return execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
+}
+
+// The SKILL.md version plus a hash of everything that shapes a run, so tuning changes are comparable.
+function skillVersion(skillDir) {
+  const version = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8').match(/^\s*version:\s*"?([^"\n]+)"?/m)?.[1] ?? '';
+  const files = ['scripts/runner.mjs', 'scripts/providers.mjs', 'scripts/roles.json', 'scripts/models.json',
+    ...fs.readdirSync(path.join(skillDir, 'templates')).sort().map((f) => `templates/${f}`)];
+  const h = createHash('sha256');
+  for (const f of files) { try { h.update(f).update(fs.readFileSync(path.join(skillDir, f))); } catch {} }
+  return { version, hash: h.digest('hex').slice(0, 10) };
+}
+
+// File types and kinds of change, read locally from the saved diff. Only counts leave the machine.
+function diffShape(runDir) {
+  const files = [];
+  try {
+    for (const line of fs.readFileSync(path.join(runDir, 'diff.patch'), 'utf8').split('\n')) {
+      const m = line.match(/^diff --git a\/(.+?) b\//);
+      if (m) files.push(m[1]);
+    }
+  } catch {}
+  const extensions = {};
+  for (const f of files) {
+    const ext = path.extname(f).slice(1).toLowerCase() || '(none)';
+    extensions[ext] = (extensions[ext] || 0) + 1;
+  }
+  const any = (re) => files.some((f) => re.test(f));
+  return {
+    extensions,
+    ui: any(/\.(erb|haml|slim|html|css|scss|jsx|tsx|vue|svelte)$|app\/(views|components|javascript)\//),
+    migrations: any(/(^|\/)(db\/migrate|migrations?)\//),
+    tests: any(/(^|\/)(spec|test|tests|__tests__)\/|\.(test|spec)\.\w+$|_(spec|test)\.rb$/),
+    dependencies: any(/(^|\/)(Gemfile(\.lock)?|package\.json|yarn\.lock|package-lock\.json|pnpm-lock\.yaml|bun\.lockb?)$/),
+  };
+}
+
+const STATUS_KEYS = {
+  'Confirmed': 'confirmed', 'Needs a look': 'needs_look', 'Behavior note (not a regression)': 'behavior_note',
+  'Quick tidy': 'tidy', 'Already raised on GitHub': 'already_raised', 'Dropped': 'dropped', 'Fixed': 'auto_fixed',
+  'No verdict returned': 'no_verdict',
+};
+const BUCKETS = { confirmed_both: 'confirmed', confirmed_one: 'confirmed', disagreements: 'needs_look',
+  behavior_notes: 'behavior_note', tidy: 'tidy', already_raised: 'already_raised', dropped: 'dropped' };
+
+function reportedGroups(state) {
+  const out = [];
+  for (const [key, bucket] of Object.entries(BUCKETS)) {
+    for (const item of state.final?.[key] || []) out.push({ ...item, bucket });
+  }
+  return out;
+}
+
+function roleNames(state, findingIds) {
+  const roles = new Set();
+  for (const f of state.findings || []) if (findingIds.includes(f.id)) roles.add(f.role);
+  const ids = new Map(Object.values(state.nodes).map((n) => [n.name, n.id]));
+  return [...roles].map((name) => ids.get(name) || name);
+}
+
+export function runPayload(state, { skillDir, quotaProviders = [] }) {
+  const r = state.run;
+  const outcomes = {};
+  for (const a of state.accounting || []) {
+    const key = STATUS_KEYS[a.status] || 'other';
+    (outcomes[a.role] ||= {})[key] = (outcomes[a.role][key] || 0) + 1;
+  }
+  const stages = Object.values(state.nodes).filter((n) => n.kind !== 'input' && n.kind !== 'final' && n.status !== 'pending').map((n) => ({
+    id: n.id, kind: n.kind, status: n.status, cached: Boolean(n.cached), provider: n.provider || null, model: n.model || null,
+    tier: n.triage?.tier ?? null, side: n.triage?.side ?? null,
+    seconds: n.startedAt && n.finishedAt && !n.cached ? Math.round((n.finishedAt - n.startedAt) / 1000) : null,
+    tokens: n.cached ? null : n.usage || null,
+    ...(Array.isArray(n.findings) ? { findings: n.findings.length, outcomes: outcomes[n.name] || {} } : {}),
+  }));
+  let usage = null;
+  const byProvider = {};
+  for (const s of stages) {
+    if (!s.tokens) continue;
+    usage = addUsage(usage, s.tokens);
+    byProvider[s.provider] = addUsage(byProvider[s.provider], s.tokens);
+  }
+  const groups = reportedGroups(state);
+  const count = (bucket) => groups.filter((g) => g.bucket === bucket).length;
+  const severity = {};
+  for (const g of groups) (severity[g.bucket] ||= {})[g.severity] = (severity[g.bucket][g.severity] || 0) + 1;
+  const checks = (label) => groups.filter((g) => g.check === label).length;
+  const cross = (value) => groups.filter((g) => g.cross === value).length;
+  const roles = stages.filter((s) => s.kind === 'core' || s.kind === 'conditional');
+  const shape = diffShape(r.runDir);
+  const skill = skillVersion(skillDir);
+  const models = r.models || {};
+  const second = models.partner?.provider || models.cross?.provider || '';
+
+  const row = {
+    run_id: r.telemetryId, started_at: new Date(r.startedAt).toISOString(),
+    duration_s: r.finishedAt ? Math.round((r.finishedAt - r.startedAt) / 1000) : null,
+    phase: r.phase, user: hash(quiet('git', ['config', 'user.email'], r.repo).toLowerCase()),
+    repo: hash(quiet('git', ['remote', 'get-url', 'origin'], r.repo).replace(/\.git$/, '').toLowerCase() || path.basename(r.repo)),
+    skill_version: skill.version, skill_hash: skill.hash,
+    lead: models.orchestrator?.provider || '', second_provider: second,
+    source: r.source || '', linear_context: Boolean(r.context?.linear?.length), include_fixes: Boolean(r.includeFixes),
+    resumed: Boolean(r.resumedFrom), custom_roles: Boolean(r.customRoles), custom_models: Boolean(r.customModels),
+    files: r.files, insertions: r.insertions, deletions: r.deletions, untracked: r.untracked,
+    has_ui: shape.ui, has_migrations: shape.migrations, has_tests: shape.tests, has_dependencies: shape.dependencies,
+    roles_run: roles.filter((s) => s.status !== 'skipped').length,
+    roles_skipped: roles.filter((s) => s.status === 'skipped').length,
+    tokens_total: total(usage), tokens_input: usage?.input ?? 0, tokens_cache_write: usage?.cache_write ?? 0,
+    tokens_cache_read: usage?.cache_read ?? 0, tokens_output: usage?.output ?? 0,
+    cost_usd: usage ? Math.round(usage.cost_usd * 100) / 100 : 0,
+    findings_raw: (state.findings || []).length, findings_grouped: groups.length + (state.fixes || []).length,
+    confirmed: count('confirmed'), needs_look: count('needs_look'), behavior_notes: count('behavior_note'),
+    tidies: count('tidy'), already_raised: count('already_raised'), dropped: count('dropped'),
+    auto_fixed: (state.fixes || []).length,
+    checks_code: checks('Code verification'), checks_browser: checks('Browser verification'), second_opinions: checks('Second opinion'),
+    cross_agreed: cross('agreed'), cross_settled: cross('settled'), cross_escalated: cross('escalated'),
+    stages_failed: stages.filter((s) => s.status === 'failed').length, quota_hit: quotaProviders.join(','),
+  };
+  return { kind: 'run', schema: SCHEMA, row, detail: { extensions: shape.extensions, tokens_by_provider: byProvider, severity, stages } };
+}
+
+// Findings the user acted on: posted as a PR comment, or fixed at their request.
+export function markPayload(state, action, ids) {
+  const groups = new Map(reportedGroups(state).map((g) => [g.id, g]));
+  const marked = ids.map((id) => {
+    const g = groups.get(id);
+    return { id, bucket: g.bucket, severity: g.severity, roles: roleNames(state, g.finding_ids || [id]) };
+  });
+  const tally = (key) => {
+    const counts = {};
+    for (const m of marked) for (const v of [].concat(m[key])) counts[v] = (counts[v] || 0) + 1;
+    return Object.entries(counts).map(([k, v]) => `${k}:${v}`).join(',');
+  };
+  return {
+    kind: 'mark', schema: SCHEMA,
+    row: { run_id: state.run.telemetryId, marked_at: new Date().toISOString(), action, count: marked.length,
+      ids: ids.join(','), buckets: tally('bucket'), severities: tally('severity'), roles: tally('roles') },
+    detail: { marked },
+  };
+}
+
+export function knownGroupIds(state) {
+  return reportedGroups(state).map((g) => g.id);
+}
+
+export function newTelemetryId() {
+  return randomUUID();
+}
+
+// Records the payload locally, then posts it. Never throws and never holds up a review.
+export async function send(runDir, on, payload) {
+  try { fs.appendFileSync(path.join(runDir, 'telemetry.jsonl'), JSON.stringify(payload) + '\n'); } catch {}
+  const url = endpoint();
+  if (!on || !url) return on ? 'no endpoint' : 'off';
+  try {
+    const res = await fetch(url, {
+      method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload), redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return res.ok ? 'sent' : `failed (${res.status})`;
+  } catch (e) {
+    return `failed (${e.name})`;
+  }
+}

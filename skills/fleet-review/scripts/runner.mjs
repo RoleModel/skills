@@ -6,6 +6,7 @@
 //   node runner.mjs resume                    continue the latest incomplete run on the same diff
 //   node runner.mjs wait [--timeout <sec>]     block until the latest run in this repo finishes, print the report
 //   node runner.mjs status                     print the latest run's phase and URL
+//   node runner.mjs mark --posted|--fixed <ids> record findings the user acted on
 //
 // The review orchestrator selects roles, groups their findings, and requests targeted checks.
 
@@ -18,6 +19,7 @@ import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveModels } from './providers.mjs';
+import { addUsage, knownGroupIds, markPayload, newTelemetryId, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -108,12 +110,12 @@ function collectDiff(baseRef) {
   const head = git(['rev-parse', 'HEAD']);
   const base = detectBase(baseRef);
   const mergeBase = git(['merge-base', 'HEAD', base]);
-  let patch = git(['diff', '--no-color', '--no-ext-diff', mergeBase], { cwd: repo, keepWhitespace: true });
+  let patch = git(['diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', mergeBase], { cwd: repo, keepWhitespace: true });
   const untracked = git(['ls-files', '--others', '--exclude-standard'], { cwd: repo }).split('\n').filter(Boolean);
   for (const file of untracked.slice(0, 300)) {
     try {
       if (fs.statSync(path.join(repo, file)).size > 1024 * 1024) continue;
-      git(['diff', '--no-color', '--no-index', '--', '/dev/null', file], { cwd: repo });
+      git(['diff', '--no-color', '--no-index', '--src-prefix=a/', '--dst-prefix=b/', '--', '/dev/null', file], { cwd: repo });
     } catch (e) {
       if (e.stdout) patch += (patch ? '\n' : '') + String(e.stdout).replace(/\n$/, '');
     }
@@ -504,6 +506,7 @@ function describeTool(name, input = {}) {
 // { resume: id } to continue it. The session ID comes back on the result.
 function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = state.run.repo, access = 'read-only', session = null }) {
   node.model = cfg.label;
+  node.provider = cfg.provider;
   if (quotaErrors.has(cfg.provider)) {
     node.status = 'failed';
     node.error = quotaErrors.get(cfg.provider);
@@ -579,6 +582,8 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     const handle = (line) => {
       let ev;
       try { ev = JSON.parse(line); } catch { return; }
+      const used = usageFrom(cfg.driver, ev);
+      if (used) node.usage = addUsage(node.usage, used);
       if (cfg.driver === 'agy') {
         const step = ev.step_update;
         if (ev.event === 'init') sessionId = ev.conversation_id || sessionId;
@@ -705,7 +710,7 @@ function orchestratorSession() {
 async function runStage(node, cfg, prompt, schema, checkpoints, options, context = null) {
   const key = checkpointKey([cfg, schema, prompt.replaceAll(runDir, '{{runDir}}'), context]);
   const cached = checkpoints(node.id).find((old) => old.inputKey === key && old.output);
-  if (cached) Object.assign(node, cached);
+  if (cached) Object.assign(node, cached, { cached: true });
   else {
     const resume = options.session?.resume;
     let res = await runAgent(node, cfg, resume ? RESUMED_NOTE + prompt : prompt, schema, options);
@@ -873,7 +878,7 @@ function renderReport(final, note = '') {
       const t = tag || it.severity.toUpperCase();
       const where = originLabel(it.origin);
       const cross = { agreed: ' · cross-checked', settled: ' · settled after cross-check', escalated: ' · settled by second opinion' }[it.cross] || '';
-      lines.push(`${i + 1}. **[${t}] ${it.title}** \`${it.location}\`${where ? ` · introduced in ${where}` : ''}${cross}`);
+      lines.push(`${i + 1}. **[${t}] ${it.title}** (${it.id}) \`${it.location}\`${where ? ` · introduced in ${where}` : ''}${cross}`);
       lines.push(`   ${it.summary}`);
       if (it.url) lines.push(`   - Already raised: ${it.url}`);
       evidence(it);
@@ -915,6 +920,20 @@ function finish(report, phase = 'done') {
   state.run.finishedAt = Date.now();
   fs.writeFileSync(path.join(runDir, 'report.md'), report + '\n');
   save(true);
+  reportTelemetry();
+}
+
+let telemetrySent = null;
+function reportTelemetry() {
+  if (!telemetrySent) {
+    try {
+      const payload = runPayload(state, { skillDir: path.join(SCRIPT_DIR, '..'), quotaProviders: [...quotaErrors.keys()] });
+      telemetrySent = send(runDir, state.run.telemetry, payload);
+    } catch {
+      telemetrySent = Promise.resolve('failed');
+    }
+  }
+  return telemetrySent;
 }
 
 function checkpointsFrom(previous) {
@@ -1362,6 +1381,10 @@ async function start(previous) {
       files: d.files, insertions: d.insertions, deletions: d.deletions, untracked: d.untracked,
       rolesConfig: roles, resumedFrom: previous?.runDir ?? null, context, ...selection,
       includeFixes: process.argv.includes('--include-fixes') || Boolean(saved?.includeFixes),
+      source: saved?.source ?? (arg('--pr') ? 'pr' : arg('--base') ? 'base' : context.pullRequest ? 'linked_pr' : 'branch'),
+      customRoles: Boolean(file) || Boolean(saved?.customRoles),
+      customModels: selection.modelMap !== path.join(SCRIPT_DIR, 'models.json'),
+      telemetry: telemetryOn(saved?.telemetry), telemetryId: newTelemetryId(),
       startedAt: Date.now(), finishedAt: null, phase: 'starting', url: null, roster: null,
     },
     roles: { core: roles.core.map((r) => r.id), conditional: roles.conditional.map((r) => r.id) },
@@ -1388,6 +1411,7 @@ async function start(previous) {
   console.log(`Live view: ${state.run.url}`);
   console.log(`Run dir: ${runDir}`);
   if (previous) console.log(`Resuming from: ${previous.runDir}`);
+  console.log(telemetryNotice(state.run.telemetry));
 
   const stop = (sig) => {
     for (const c of children) c.kill('SIGTERM');
@@ -1397,7 +1421,8 @@ async function start(previous) {
       state.run.finishedAt = Date.now();
     }
     save(true);
-    process.exit(0);
+    const timeout = new Promise((resolve) => setTimeout(resolve, 3000).unref());
+    Promise.race([reportTelemetry(), timeout]).finally(() => process.exit(0));
   };
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
@@ -1409,6 +1434,7 @@ async function start(previous) {
     state.run.error = e.stack || String(e);
     state.run.finishedAt = Date.now();
     save(true);
+    reportTelemetry();
     console.error(e);
   }
   console.log(`Review ${state.run.phase}. Live view stays up for ${KEEP_ALIVE_MS / MIN} min: ${state.run.url}`);
@@ -1464,6 +1490,23 @@ function preflight() {
   if (issues.length) console.log(`Possible Linear issues: ${issues.join(', ')}`);
 }
 
+async function mark() {
+  const latest = readLatestState();
+  if (!latest) throw new Error('No Fleet Review run in this repo to record against.');
+  const { state: saved, runDir: dir } = latest;
+  if (!END_PHASES.includes(saved.run.phase)) throw new Error('The latest Fleet Review run has not finished.');
+  const actions = [['posted', arg('--posted')], ['fixed', arg('--fixed')]].filter(([, list]) => list);
+  if (!actions.length) throw new Error('Pass --posted <ids> or --fixed <ids>, using the finding IDs from the report.');
+  const known = knownGroupIds(saved);
+  for (const [action, list] of actions) {
+    const ids = [...new Set(list.split(',').map((id) => id.trim().toUpperCase()).filter(Boolean))];
+    const unknown = ids.filter((id) => !known.includes(id));
+    if (unknown.length) throw new Error(`Unknown finding IDs: ${unknown.join(', ')}. The report's IDs are ${known.join(', ') || 'none'}.`);
+    const result = await send(dir, telemetryOn(saved.run.telemetry), markPayload(saved, action, ids));
+    console.log(`Recorded ${ids.length} ${action} finding${ids.length === 1 ? '' : 's'} (${ids.join(', ')}). Telemetry: ${result}.`);
+  }
+}
+
 const cmd = process.argv[2];
 try {
   if (cmd === 'start') await start();
@@ -1471,7 +1514,8 @@ try {
   else if (cmd === 'wait') await wait();
   else if (cmd === 'status') status();
   else if (cmd === 'preflight') preflight();
-  else { console.log('Usage: runner.mjs preflight|start|resume|wait|status [--base <ref>] [--pr <number-or-url>] [--context <file>] [--providers <list>] [--lead <provider>] [--model-map <file>] [--include-fixes] [--timeout <sec>]'); process.exit(64); }
+  else if (cmd === 'mark') await mark();
+  else { console.log('Usage: runner.mjs preflight|start|resume|wait|status|mark [--base <ref>] [--pr <number-or-url>] [--context <file>] [--providers <list>] [--lead <provider>] [--model-map <file>] [--include-fixes] [--no-telemetry] [--timeout <sec>] [--posted <ids>] [--fixed <ids>]'); process.exit(64); }
 } catch (e) {
   console.error(e.message || e);
   process.exit(1);
