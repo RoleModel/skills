@@ -31,6 +31,20 @@ The engine defines the concern and the controller behavior. Do not define a `:tu
 
 The trigger re-renders the page through its own `new` or `edit` action with the submitted values assigned, so `@product.category` is the category just picked and its subcategories fill the second select. The options, conventions, `dynamic_action:` for custom Turbo Stream responses, and `expect_dynamic_form_request` for system tests are all in the README.
 
+## Gotchas
+
+- Every trigger re-renders the form from unsaved values, so whatever feeds a nested `simple_fields_for` must read the loaded collection. A method that queries, such as `find_or_initialize_by` or a class method called through the association, re-reads the database: the user's edits vanish and new rows are built twice. Keep the logic in the child class as a module that works on the loaded records, and attach it to the association:
+
+  ```ruby
+  class LineItem < ApplicationRecord
+    module Collection
+      def for_every_size = LineItem.sizes.keys.map { |size| find { it.size == size } || build(size:) }
+    end
+  end
+
+  has_many :line_items, extend: LineItem::Collection # in Order
+  ```
+
 ## Existing `turbo_fetch` code
 
 Older apps wire dynamic forms by hand: a `turbo_fetch` route concern, a `turbo_fetch` controller action, a `turbo_fetch.turbo_stream` view, a Stimulus controller registered as `turbo-form` or `turbo-fetch` (installed by `rolemodel_rails`, and unrelated to the turbo_form gem despite the name), and `expect_turbo_form_request` or `expect_turbo_fetch_request` in specs. That pattern is superseded. Do not extend it. When a change touches one of these forms, convert it to turbo_form and delete the route, action, view, and spec helper usage it no longer needs.
