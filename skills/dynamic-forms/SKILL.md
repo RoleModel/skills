@@ -33,12 +33,16 @@ The trigger re-renders the page through its own `new` or `edit` action with the 
 
 ## Gotchas
 
-- Every trigger re-renders the form from unsaved values, so whatever feeds a nested `simple_fields_for` must read the loaded collection. A method that queries, such as `find_or_initialize_by` or a class method called through the association, re-reads the database: the user's edits vanish and new rows are built twice. Use an association extension that works in memory:
+- Every trigger re-renders the form from unsaved values, so whatever feeds a nested `simple_fields_for` must read the loaded collection. A method that queries, such as `find_or_initialize_by` or a class method called through the association, re-reads the database: the user's edits vanish and new rows are built twice. Keep the logic in the child class as a module that works on the loaded records, and attach it to the association:
 
   ```ruby
-  has_many :line_items do
-    def for_every_size = LineItem.sizes.keys.map { |size| find { it.size == size } || build(size:) }
+  class LineItem < ApplicationRecord
+    module Collection
+      def for_every_size = LineItem.sizes.keys.map { |size| find { it.size == size } || build(size:) }
+    end
   end
+
+  has_many :line_items, extend: LineItem::Collection # in Order
   ```
 
 ## Existing `turbo_fetch` code
