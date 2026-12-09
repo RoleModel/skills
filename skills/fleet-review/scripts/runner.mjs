@@ -19,7 +19,7 @@ import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveModels } from './providers.mjs';
-import { addUsage, knownGroupIds, markPayload, newTelemetryId, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
+import { addUsage, diffPath, knownGroupIds, markPayload, newTelemetryId, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -124,8 +124,8 @@ function collectDiff(baseRef) {
   let insertions = 0;
   let deletions = 0;
   for (const line of patch.split('\n')) {
-    const m = line.match(/^diff --git a\/(.+?) b\//);
-    if (m) files.add(m[1]);
+    const file = diffPath(line);
+    if (file) files.add(file);
     else if (line.startsWith('+') && !line.startsWith('+++')) insertions++;
     else if (line.startsWith('-') && !line.startsWith('---')) deletions++;
   }
@@ -512,6 +512,9 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     node.error = quotaErrors.get(cfg.provider);
     return Promise.resolve({ ok: false, output: null, error: node.error });
   }
+  // Usage is kept per call, so a retry on another provider is counted against the right one.
+  const call = { provider: cfg.provider, tokens: null };
+  (node.calls ||= []).push(call);
   return new Promise((resolve) => {
     node.status = 'running';
     node.startedAt = Date.now();
@@ -583,7 +586,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
       let ev;
       try { ev = JSON.parse(line); } catch { return; }
       const used = usageFrom(cfg.driver, ev);
-      if (used) node.usage = addUsage(node.usage, used);
+      if (used) call.tokens = addUsage(call.tokens, used);
       if (cfg.driver === 'agy') {
         const step = ev.step_update;
         if (ev.event === 'init') sessionId = ev.conversation_id || sessionId;
@@ -710,7 +713,8 @@ function orchestratorSession() {
 async function runStage(node, cfg, prompt, schema, checkpoints, options, context = null) {
   const key = checkpointKey([cfg, schema, prompt.replaceAll(runDir, '{{runDir}}'), context]);
   const cached = checkpoints(node.id).find((old) => old.inputKey === key && old.output);
-  if (cached) Object.assign(node, cached, { cached: true });
+  // A reused stage costs nothing this run, but keep any calls this run already made for it.
+  if (cached) Object.assign(node, cached, { cached: true, calls: node.calls || [] });
   else {
     const resume = options.session?.resume;
     let res = await runAgent(node, cfg, resume ? RESUMED_NOTE + prompt : prompt, schema, options);

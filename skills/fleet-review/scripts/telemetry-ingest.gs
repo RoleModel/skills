@@ -8,6 +8,7 @@
 const TABS = { run: 'runs', mark: 'marks' };
 const MAX_BYTES = 100000;
 const MAX_NEW_COLUMNS = 80;
+const MAX_COLUMNS = 150;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -30,7 +31,9 @@ function doPost(e) {
       const sheet = book.getSheetByName(tab) || book.insertSheet(tab);
       let headers = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
       const missing = Object.keys(record).filter((k) => headers.indexOf(k) === -1);
-      if (missing.length > MAX_NEW_COLUMNS) return reply({ ok: false, error: 'too many new columns' });
+      if (missing.length > MAX_NEW_COLUMNS || headers.length + missing.length > MAX_COLUMNS) {
+        return reply({ ok: false, error: 'too many columns' });
+      }
       if (missing.length) {
         headers = headers.concat(missing);
         sheet.getRange(1, 1, 1, headers.length).setValues([headers]);

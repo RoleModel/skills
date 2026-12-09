@@ -59,6 +59,12 @@ export function addUsage(into, usage) {
   return sum;
 }
 
+// The file a `diff --git` header names. Git quotes paths with unusual characters.
+export function diffPath(line) {
+  const m = line.match(/^diff --git (?:"a\/((?:[^"\\]|\\.)*)"|a\/(.+?)) "?b\//);
+  return m ? m[1] ?? m[2] : null;
+}
+
 function total(usage) {
   return usage ? usage.input + usage.cache_write + usage.cache_read + usage.output : 0;
 }
@@ -86,8 +92,8 @@ function diffShape(runDir) {
   const files = [];
   try {
     for (const line of fs.readFileSync(path.join(runDir, 'diff.patch'), 'utf8').split('\n')) {
-      const m = line.match(/^diff --git a\/(.+?) b\//);
-      if (m) files.push(m[1]);
+      const file = diffPath(line);
+      if (file) files.push(file);
     }
   } catch {}
   const extensions = {};
@@ -139,15 +145,17 @@ export function runPayload(state, { skillDir, quotaProviders = [] }) {
     id: n.id, kind: n.kind, status: n.status, cached: Boolean(n.cached), provider: n.provider || null, model: n.model || null,
     tier: n.triage?.tier ?? null, side: n.triage?.side ?? null,
     seconds: n.startedAt && n.finishedAt && !n.cached ? Math.round((n.finishedAt - n.startedAt) / 1000) : null,
-    tokens: n.cached ? null : n.usage || null,
+    tokens: (n.calls || []).reduce((sum, c) => (c.tokens ? addUsage(sum, c.tokens) : sum), null),
     ...(Array.isArray(n.findings) ? { findings: n.findings.length, outcomes: outcomes[n.name] || {} } : {}),
   }));
   let usage = null;
   const byProvider = {};
-  for (const s of stages) {
-    if (!s.tokens) continue;
-    usage = addUsage(usage, s.tokens);
-    byProvider[s.provider] = addUsage(byProvider[s.provider], s.tokens);
+  for (const n of Object.values(state.nodes)) {
+    for (const c of n.calls || []) {
+      if (!c.tokens) continue;
+      usage = addUsage(usage, c.tokens);
+      byProvider[c.provider] = addUsage(byProvider[c.provider], c.tokens);
+    }
   }
   const groups = reportedGroups(state);
   const count = (bucket) => groups.filter((g) => g.bucket === bucket).length;
@@ -226,7 +234,9 @@ export async function send(runDir, on, payload) {
       method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload), redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    return res.ok ? 'sent' : `failed (${res.status})`;
+    // The ingest reports rejections in the body, with a 200 status.
+    const reply = await res.json().catch(() => null);
+    return res.ok && reply?.ok ? 'sent' : `failed (${reply?.error || res.status})`;
   } catch (e) {
     return `failed (${e.name})`;
   }
