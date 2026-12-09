@@ -30,7 +30,7 @@ Records are POSTed to a Google Apps Script web app bound to the [Fleet Review te
 
 ## Setting up the endpoint
 
-Do this once, with a RoleModel Google account:
+People running Fleet Review need no setup: the endpoint is already in `telemetry.mjs`. The sheet's owner did this once, and it only needs redoing to move telemetry to a new sheet. Use a RoleModel Google account:
 
 1. Create a Google Sheet and share it with RoleModel as a viewer.
 2. In the sheet, open **Extensions › Apps Script**, replace the editor's code with [telemetry-ingest.gs](../scripts/telemetry-ingest.gs), and save.
