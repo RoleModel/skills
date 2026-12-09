@@ -7,7 +7,7 @@
 
 const TABS = { run: 'runs', mark: 'marks' };
 const MAX_BYTES = 100000;
-const MAX_NEW_COLUMNS = 20;
+const MAX_NEW_COLUMNS = 80;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

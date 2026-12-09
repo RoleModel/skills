@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // The web app from telemetry-ingest.gs. See references/telemetry.md to deploy it.
-const ENDPOINT = '';
+const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxxv8td4ovWjdqtO1FJJ285CjQ4pay0X2RK7l3zBdmoCVUyYkUkLMmg3DTR0pE3J0yZSw/exec';
 const SCHEMA = 1;
 const TIMEOUT_MS = 5000;
 

@@ -24,7 +24,7 @@ Never sent: code, diff content, file paths, branch or ref names, finding text, P
 
 ## Where it goes
 
-Records are POSTed to a Google Apps Script web app bound to a RoleModel Google Sheet. It appends `runs` and `marks` rows. Each key in a record has its own column, and the nested detail is stored as JSON in a `detail` column. Anyone at RoleModel with the sheet can read it, directly or through an agent's Google Sheets or Drive connector.
+Records are POSTed to a Google Apps Script web app bound to the [Fleet Review telemetry](https://docs.google.com/spreadsheets/d/1bxfUiQNjzBfAnRn6Uqxt4y64LU6UEodSxpPJGDeW4W0/edit) sheet, which only RoleModel accounts can open. It appends `runs` and `marks` rows. Each key in a record has its own column, and the nested detail is stored as JSON in a `detail` column. Anyone at RoleModel with the sheet can read it, directly or through an agent's Google Sheets or Drive connector.
 
 `FLEET_REVIEW_TELEMETRY_URL` overrides the endpoint, for example to test against a local server.
 
