@@ -59,7 +59,6 @@ FileUtils.mkdir_p(OUT_DIR)
 FileUtils.rm_rf(frames_dir)
 FileUtils.mkdir_p(frames_dir)
 File.write(webm, '')
-FileUtils.rm_f("#{webm}.extra")
 
 env = { 'RECORDING_PATH' => webm }
 
@@ -96,10 +95,6 @@ end
 output, status = Open3.capture2e(env, 'bundle', 'exec', 'rspec', '-r', 'rails_helper', '-r', SUPPORT, spec)
 abort "#{output[/^Failures:.*/m] || output}\nThe recording spec failed, so nothing was recorded." unless status.success?
 abort "#{spec} ran but saved no video. Tag its describe block with :recording." if File.empty?(webm)
-if File.exist?("#{webm}.extra")
-  abort "#{spec} saved more than one clip, so the video would miss scenes. Keep one :recording example, " \
-        'and nothing in it that resets the Capybara session.'
-end
 
 def ffmpeg(*args)
   output, status = Open3.capture2e('ffmpeg', '-y', '-loglevel', 'error', *args)
