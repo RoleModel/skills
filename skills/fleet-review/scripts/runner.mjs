@@ -1198,12 +1198,19 @@ async function captureEvidence(groups, checkpoints) {
     { timeout: TIMEOUTS.validator, addDirs: [scratchDir, evidenceDir], access: 'evidence' });
   const results = new Map((out?.results ?? []).map((result) => [result.id, result]));
   node.results = [];
+  let missing = 0;
   for (const group of wanted) {
     const result = results.get(group.id);
-    if (!result) continue;
-    group.evidence_files = keepEvidence({ ...result, finding_ids: group.finding_ids }, evidenceDir);
-    node.results.push({ verdict: group.evidence_files.length ? 'captured' : 'not_captured', reason: result.note,
+    if (!result) missing++;
+    group.evidence_files = result ? keepEvidence({ ...result, finding_ids: group.finding_ids }, evidenceDir) : [];
+    node.results.push({ verdict: group.evidence_files.length ? 'captured' : 'not_captured',
+      reason: result?.note || node.error || 'No capture result returned.',
       title: group.title, location: group.location, finding_ids: group.finding_ids, evidence_files: group.evidence_files });
+  }
+  // A missing result fails the stage so the report says so and `resume` retries it.
+  if (missing) {
+    node.status = 'failed';
+    node.error ||= `No capture result for ${missing} of ${wanted.length} findings.`;
   }
   const captured = node.results.filter((r) => r.evidence_files.length).length;
   node.summary = `${captured} of ${wanted.length} captured`;
