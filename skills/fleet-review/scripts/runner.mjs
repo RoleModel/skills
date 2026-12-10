@@ -402,6 +402,7 @@ function groupSchema(ids) {
     action: { ...field, enum: [...VERDICTS, ...CHECK_ACTIONS] },
     tier: { ...field, enum: CHECK_TIERS }, question: field, url: field,
     fix: field, fix_files: strings,
+    visual: { type: 'boolean', description: 'A screenshot or short video of the running app would help a person judge it' },
   });
 }
 
@@ -410,6 +411,10 @@ function checkSchema(ids) {
     id: { ...field, enum: ids }, verdict: { ...field, enum: ['confirmed', 'rejected', 'unverifiable'] },
     reason: field, evidence_files: strings,
   });
+}
+
+function captureSchema(ids) {
+  return listSchema('results', { id: { ...field, enum: ids }, evidence_files: strings, note: field });
 }
 
 const FIX_SCHEMA = listSchema('completed', {
@@ -1170,6 +1175,41 @@ function reportGroups(groups) {
   return final;
 }
 
+// Kept findings that show in the UI get a screenshot, or a short video when motion matters, so a
+// person can judge them. One focused-class session captures them after the verdicts settle, so
+// nothing is captured for a dropped finding and the app is set up once.
+const CAPTURED = ['confirmed', 'unverifiable', 'tidy', 'behavior_note'];
+async function captureEvidence(groups, checkpoints) {
+  const node = state.nodes.capture ||= makeNode('capture', 'validator', 'Visual evidence', null);
+  const wanted = groups.filter((g) => g.visual && !g.fixed && CAPTURED.includes(g.action) && !g.evidence_files?.length);
+  if (!wanted.length) {
+    node.status = 'skipped';
+    node.reason = 'No kept finding needed a screenshot.';
+    return;
+  }
+  node.model = models.focused.label;
+  const evidenceDir = path.join(runDir, 'evidence', 'capture');
+  const scratchDir = path.join(runDir, 'scratch', 'capture');
+  fs.mkdirSync(evidenceDir, { recursive: true });
+  fs.mkdirSync(scratchDir, { recursive: true });
+  const input = wanted.map(({ id, title, location, reason }) => ({ id, title, location, reason }));
+  const prompt = fill(readPrompt('capture'), { ...baseVars(), scratchDir, evidenceDir, groupsJson: JSON.stringify(input) });
+  const out = await runStage(node, models.focused, prompt, captureSchema(input.map((g) => g.id)), checkpoints,
+    { timeout: TIMEOUTS.validator, addDirs: [scratchDir, evidenceDir], access: 'evidence' });
+  const results = new Map((out?.results ?? []).map((result) => [result.id, result]));
+  node.results = [];
+  for (const group of wanted) {
+    const result = results.get(group.id);
+    if (!result) continue;
+    group.evidence_files = keepEvidence({ ...result, finding_ids: group.finding_ids }, evidenceDir);
+    node.results.push({ verdict: group.evidence_files.length ? 'captured' : 'not_captured', reason: result.note,
+      title: group.title, location: group.location, finding_ids: group.finding_ids, evidence_files: group.evidence_files });
+  }
+  const captured = node.results.filter((r) => r.evidence_files.length).length;
+  node.summary = `${captured} of ${wanted.length} captured`;
+  save(true);
+}
+
 async function applyQuickFixes(groups) {
   const node = state.nodes.fix;
   const { repo, head, branch, includeFixes } = state.run;
@@ -1279,7 +1319,7 @@ async function pipeline(roles, previous) {
     failed.length ? 'Reviewers without results: ' + failed.map((r) => r.name).join(', ') + '.' : '',
   ].filter(Boolean);
   if (!findings.length) {
-    for (const id of ['sol', 'astra', 'cross', 'fix']) state.nodes[id].status = 'skipped';
+    for (const id of ['sol', 'astra', 'cross', 'fix', 'capture']) state.nodes[id].status = 'skipped';
     state.nodes.cross.reason = 'No findings to cross-check.';
     state.nodes.final.status = 'done';
     state.final = emptyFinal();
@@ -1309,6 +1349,8 @@ async function pipeline(roles, previous) {
   await applyQuickFixes(groups);
   if (state.nodes.fix.reason) notes.push(state.nodes.fix.reason);
   if (state.nodes.fix.error) notes.push(state.nodes.fix.error);
+  await captureEvidence(groups, checkpoints);
+  if (state.nodes.capture.error) notes.push('Visual evidence capture failed: ' + state.nodes.capture.error);
   state.nodes.final.status = 'done';
   state.final = reportGroups(groups.filter((g) => !g.fixed));
   finish(renderReport(state.final, notes.join(' ')));
@@ -1379,6 +1421,7 @@ async function start(previous) {
     cross: makeNode('cross', 'crosscheck', 'Cross-check', models.cross),
     sol: makeNode('sol', 'orchestrator', 'Review orchestrator', models.orchestrator),
     fix: makeNode('fix', 'fix', 'Quick fixes', null),
+    capture: makeNode('capture', 'validator', 'Visual evidence', null),
     final: makeNode('final', 'final', 'Final report', null),
   };
   for (const r of roles.core) nodes[r.id] = makeNode(r.id, 'core', r.name, null, { brief: r.brief, findings: [], triage: null });
