@@ -147,6 +147,8 @@ aside h3{margin:0;font-size:13px;font-weight:600}
 .v-low_risk{background:var(--line);color:var(--muted)}
 .v-tidy{background:rgba(88,166,255,.15);color:#58A6FF}
 .v-behavior_note{background:rgba(163,113,247,.15);color:#A371F7}
+.v-captured{background:rgba(63,185,80,.15);color:var(--green)}
+.v-not_captured{background:var(--line);color:var(--muted)}
 .sev-tidy{background:rgba(88,166,255,.15);color:#58A6FF}
 .sev-note{background:rgba(163,113,247,.15);color:#A371F7}
 .sev-raised{background:rgba(139,148,158,.15);color:var(--soft)}
@@ -217,7 +219,7 @@ function roleMeta(n) {
 }
 
 function verdictLabel(verdict) {
-  return { low_risk: 'low risk', tidy: 'quick tidy', behavior_note: 'behavior note' }[verdict] || verdict;
+  return { low_risk: 'low risk', tidy: 'quick tidy', behavior_note: 'behavior note', not_captured: 'not captured' }[verdict] || verdict;
 }
 
 function originText(origin) {
@@ -303,7 +305,7 @@ function renderGraph() {
   const checkSt = stepStatus(checkNodes);
   const crossNodes = [N.cross, N.settle, ...escalations].filter((n) => n && (n.status !== 'pending' || n === N.cross));
   const crossSt = N.cross.status === 'skipped' ? 'skipped' : stepStatus(crossNodes);
-  const reportNodes = [N.fix, N.final].filter((n) => n && (n !== N.fix || r.includeFixes));
+  const reportNodes = [N.fix, N.capture, N.final].filter((n) => n && (n !== N.fix || r.includeFixes));
   const planSt = plan.status === 'skipped' ? 'done' : plan.status;
   const steps = [
     { title: 'Plan', st: planSt, sub: meta(planSt, [plan]) },
@@ -353,7 +355,7 @@ function renderGraph() {
     `<button type="button" class="kv summary${sel('orchestrator')}" data-id="orchestrator">${groups ? `<b>${findings}</b> findings → <b>${groups.length}</b> unique<span class="note">${esc(breakdown)}</span>` : merge.status === 'running' ? `Grouping <b>${findings}</b> findings` : findings ? `<b>${findings}</b> findings to consolidate` : '<span class="note">Waiting for findings</span>'}</button>`,
     validateWork,
     crossWork,
-    `<div class="kv">${pill('final', N.final.status, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status)}${N.fix && r.includeFixes ? pill('fix', N.fix.status, 'Quick fixes', N.fix.reason ? 'skipped' : N.fix.status) : ''}</div>`,
+    `<div class="kv">${pill('final', N.final.status, 'Final report', N.final.status === 'done' ? 'click to read' : N.final.status)}${N.fix && r.includeFixes ? pill('fix', N.fix.status, 'Quick fixes', N.fix.reason ? 'skipped' : N.fix.status) : ''}${N.capture && N.capture.status !== 'pending' ? pill('capture', N.capture.status, 'Visual evidence', N.capture.summary || N.capture.status) : ''}</div>`,
   ];
 
   const graph = $('graph');
@@ -408,7 +410,7 @@ function renderHeader() {
     stage('review', 'Reviewers', roles.filter((n) => n.status !== 'skipped')),
     stage('validate', 'Consolidate and validate', [N.sol, N.astra].filter(Boolean)),
     stage('cross', N.cross?.status === 'skipped' ? 'Cross-check skipped' : 'Cross-check', [N.cross, N.settle].filter(Boolean)),
-    stage('final', 'Final report', [N.fix, N.final].filter(Boolean)),
+    stage('final', 'Final report', [N.fix, N.capture, N.final].filter(Boolean)),
   ].join('');
 }
 
@@ -475,7 +477,7 @@ function renderInspector() {
     }
   }
   if (n.kind === 'validator' && n.results && n.results.length) {
-    h += `<h3>Verdicts</h3>` + n.results.map((x) => `<div class="card"><span class="verdict v-${esc(x.verdict)}">${esc(verdictLabel(x.verdict))}</span><div class="body">
+    h += `<h3>${n.id === 'capture' ? 'Captures' : 'Verdicts'}</h3>` + n.results.map((x) => `<div class="card"><span class="verdict v-${esc(x.verdict)}">${esc(verdictLabel(x.verdict))}</span><div class="body">
       <span><span class="mono" style="color:var(--muted)">${esc(x.finding_ids.join(', '))}</span> ${esc(x.title)}</span><span class="sub">${esc(x.reason)}</span>
       ${x.already_raised ? `<span class="sub">Already raised: <a href="${esc(x.already_raised)}" target="_blank" rel="noopener">${esc(x.already_raised)}</a></span>` : ''}
       ${evidenceHtml(x.evidence_files)}<span class="loc">${esc(x.location)}</span></div></div>`).join('');
@@ -526,7 +528,7 @@ function autoSelect() {
   const N = S.nodes;
   if (N.final.status === 'done' || (ended(S.run.phase) && S.final)) { selected = 'final'; return; }
   const status = (id) => (id === 'orchestrator' ? orchestrator(N).status : N[id]?.status);
-  const running = [...S.roles.core, ...S.roles.conditional, 'orchestrator', 'astra', 'cross', 'final'].find((id) => status(id) === 'running');
+  const running = [...S.roles.core, ...S.roles.conditional, 'orchestrator', 'astra', 'cross', 'capture', 'final'].find((id) => status(id) === 'running');
   if (!selected || status(selected) !== 'running') selected = running || selected || 'diff';
 }
 
