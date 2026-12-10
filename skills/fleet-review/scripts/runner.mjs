@@ -4,7 +4,7 @@
 //   node runner.mjs preflight [--base <ref>]   check there is a diff to review; prints branch, base, size
 //   node runner.mjs start [--base <ref>]       run the pipeline and serve the live view
 //   node runner.mjs resume                    continue the latest incomplete run on the same diff
-//   node runner.mjs wait [--timeout <sec>]     block until the latest run in this repo finishes, print the report
+//   node runner.mjs wait [--run-dir <path>] [--timeout <sec>]  wait for a run's report (latest by default)
 //   node runner.mjs status                     print the latest run's phase and URL
 //   node runner.mjs mark --posted|--fixed <ids> record findings the user acted on
 //
@@ -314,6 +314,16 @@ function readSavedState(dir) {
   const file = path.join(dir, 'state.json');
   if (!fs.existsSync(file)) return null;
   return { runDir: dir, state: JSON.parse(fs.readFileSync(file, 'utf8')) };
+}
+
+function runnerExited(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    if (error.code === 'ESRCH') return true;
+    throw error;
+  }
 }
 
 // ---- schemas (strict, so both providers accept them) ----------------------------------------
@@ -1310,12 +1320,7 @@ function prepareResume() {
   const { run, nodes } = previous.state;
   if (!END_PHASES.includes(run.phase)) {
     if (!run.pid) throw new Error('The saved run may still be active. Stop it before resuming.');
-    try {
-      process.kill(run.pid, 0);
-    } catch (error) {
-      if (error.code !== 'ESRCH') throw error;
-      return previous;
-    }
+    if (runnerExited(run.pid)) return previous;
     throw new Error('The saved run is still active. Wait for it or stop it before resuming.');
   }
   if (run.phase === 'done' && Object.values(nodes).every((node) => node.status !== 'failed')) {
@@ -1446,25 +1451,40 @@ async function start(previous) {
 }
 
 async function wait() {
+  const requestedDir = arg('--run-dir');
+  if (process.argv.includes('--run-dir') && (!requestedDir || requestedDir.startsWith('--'))) {
+    throw new Error('--run-dir requires the Run dir printed at launch.');
+  }
+  const dir = requestedDir ? path.resolve(requestedDir) : null;
   const timeoutSec = Number(arg('--timeout', '7000'));
   const until = Date.now() + timeoutSec * 1000;
   let shown = false;
   for (;;) {
-    const latest = readLatestState();
-    if (latest) {
-      const { state: s, runDir: dir } = latest;
+    let run = dir ? readSavedState(dir) : readLatestState();
+    if (dir && !run) throw new Error(`No saved Fleet Review run at ${dir}.`);
+    if (run) {
+      const { phase, pid } = run.state.run;
+      if (!END_PHASES.includes(phase) && pid && runnerExited(pid)) {
+        // The runner could have saved a terminal state between the read and the PID check.
+        const saved = readSavedState(run.runDir);
+        if (!saved || !END_PHASES.includes(saved.state.run.phase)) {
+          throw new Error(`Fleet Review runner exited before finishing. Run dir: ${run.runDir}`);
+        }
+        run = saved;
+      }
+      const { state: s, runDir: reportDir } = run;
       if (!shown && s.run.url) { console.log(`Live view: ${s.run.url}`); shown = true; }
       if (END_PHASES.includes(s.run.phase)) {
         if (s.run.error) console.log(`Run failed: ${s.run.error}`);
-        const report = path.join(dir, 'report.md');
+        const report = path.join(reportDir, 'report.md');
         if (fs.existsSync(report)) console.log('\n' + fs.readFileSync(report, 'utf8'));
-        console.log(`Run dir: ${dir}`);
-        process.exit(s.run.phase === 'done' ? 0 : 1);
+        console.log(`Run dir: ${reportDir}`);
+        return s.run.phase === 'done' ? 0 : 1;
       }
     }
     if (Date.now() > until) {
-      console.log(`Still running${latest ? ` (phase: ${latest.state.run.phase})` : ''}. Run wait again to keep waiting.`);
-      process.exit(2);
+      console.log(`Still running${run ? ` (phase: ${run.state.run.phase})` : ''}. Run wait again to keep waiting.`);
+      return 2;
     }
     await new Promise((r) => setTimeout(r, 2000));
   }
@@ -1515,11 +1535,11 @@ const cmd = process.argv[2];
 try {
   if (cmd === 'start') await start();
   else if (cmd === 'resume') await start(prepareResume());
-  else if (cmd === 'wait') await wait();
+  else if (cmd === 'wait') process.exitCode = await wait();
   else if (cmd === 'status') status();
   else if (cmd === 'preflight') preflight();
   else if (cmd === 'mark') await mark();
-  else { console.log('Usage: runner.mjs preflight|start|resume|wait|status|mark [--base <ref>] [--pr <number-or-url>] [--context <file>] [--providers <list>] [--lead <provider>] [--model-map <file>] [--include-fixes] [--no-telemetry] [--timeout <sec>] [--posted <ids>] [--fixed <ids>]'); process.exit(64); }
+  else { console.log('Usage: runner.mjs preflight|start|resume|wait|status|mark [--base <ref>] [--pr <number-or-url>] [--context <file>] [--providers <list>] [--lead <provider>] [--model-map <file>] [--include-fixes] [--no-telemetry] [--run-dir <path>] [--timeout <sec>] [--posted <ids>] [--fixed <ids>]'); process.exit(64); }
 } catch (e) {
   console.error(e.message || e);
   process.exit(1);
