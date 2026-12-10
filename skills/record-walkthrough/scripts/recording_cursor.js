@@ -8,6 +8,9 @@
     const root = document.documentElement
     const style = document.createElement("style")
     style.textContent = `
+      #recording-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+        margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; pointer-events: none;
+        z-index: 2147483647; }
       #recording-cursor { position: fixed; left: 0; top: 0; z-index: 2147483647; pointer-events: none;
         width: 26px; height: 26px; transform-origin: 3px 2px; transition: transform 120ms ease;
         filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
@@ -21,10 +24,37 @@
     `
     root.appendChild(style)
 
+    // Open popovers and modal dialogs sit in the browser's top layer, above any z-index, so the cursor
+    // and ripples live in a popover of their own that is re-opened last whenever another one opens.
+    const layer = document.createElement("div")
+    layer.id = "recording-layer"
+    layer.popover = "manual"
+    root.appendChild(layer)
+    const raise = () => {
+      if (!layer.isConnected) root.appendChild(layer)
+      try {
+        if (layer.matches(":popover-open")) layer.hidePopover()
+        layer.showPopover()
+      } catch {
+        // A browser without popovers draws the layer as a fixed element under the z-index above.
+      }
+    }
+    raise()
+    window.addEventListener(
+      "toggle",
+      (e) => {
+        if (e.target !== layer && e.newState === "open") raise()
+      },
+      true
+    )
+    new MutationObserver((records) => {
+      if (records.some((r) => r.target.localName === "dialog" && r.target.open)) raise()
+    }).observe(root, { subtree: true, attributeFilter: ["open"] })
+
     const cursor = document.createElement("div")
     cursor.id = "recording-cursor"
     cursor.innerHTML = `<svg viewBox="0 0 26 26" width="26" height="26"><path d="M3 2 L3 21 L8 16.5 L11.5 24 L14.8 22.6 L11.4 15.2 L18 15.2 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`
-    root.appendChild(cursor)
+    layer.appendChild(cursor)
 
     // The cursor survives page loads by remembering where it was.
     const place = (x, y) => {
@@ -76,7 +106,7 @@
           ripple.className = `recording-ripple recording-ripple--${kind}`
           ripple.style.left = `${e.clientX}px`
           ripple.style.top = `${e.clientY}px`
-          root.appendChild(ripple)
+          layer.appendChild(ripple)
           setTimeout(() => ripple.remove(), 800)
         }
       },

@@ -67,7 +67,9 @@ module RecordingHelper
   # Every click in a :recording spec glides the cursor to its target first.
   module GlidingClicks
     def click(*, **)
-      Glide.to(@page, @element) if Glide.active
+      # The driver's guard turns a target that Turbo or React replaced mid-glide into a stale-element
+      # error, which Capybara answers by finding the element again and retrying.
+      assert_element_not_stale { Glide.to(@page, @element) } if Glide.active
       super
     end
   end

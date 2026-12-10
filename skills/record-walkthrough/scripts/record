@@ -63,8 +63,11 @@ File.write(webm, '')
 env = { 'RECORDING_PATH' => webm }
 
 # An app on Selenium or Cuprite gets Playwright from a Gemfile in tmp/ that wraps its own, so the
-# app's Gemfile and lockfile stay untouched.
+# app's Gemfile and lockfile stay untouched. It also gets the CLI version the Ruby client expects, and
+# its Chromium, through npx: the driver's default `npx playwright` would take whatever version npx
+# finds, such as a JS Playwright the app keeps at another version. An app already on Playwright has both.
 unless File.read(File.join(ROOT, 'Gemfile.lock')).match?(/^    capybara-playwright-driver /)
+  abort 'npx is not installed. Install Node.js, which brings npx.' unless system('which npx > /dev/null')
   bundle_dir = File.join(OUT_DIR, '.bundle')
   FileUtils.mkdir_p(bundle_dir)
   gemfile = File.join(bundle_dir, 'Gemfile')
@@ -77,12 +80,7 @@ unless File.read(File.join(ROOT, 'Gemfile.lock')).match?(/^    capybara-playwrig
   env['BUNDLE_GEMFILE'] = gemfile
   output, status = Open3.capture2e(env, 'bundle', 'install', '--quiet')
   abort "Could not add capybara-playwright-driver for the recording:\n#{output}" unless status.success?
-end
 
-# An app without Playwright in node_modules gets the CLI version the Ruby client expects, and its
-# Chromium, through npx; the driver's default `npx playwright` would take whatever version npx finds.
-unless File.exist?(File.join(ROOT, 'node_modules/.bin/playwright'))
-  abort 'npx is not installed. Install Node.js, which brings npx.' unless system('which npx > /dev/null')
   version, status = Open3.capture2e(env, 'bundle', 'exec', 'ruby', '-e',
                                     "require 'playwright'; print Playwright::COMPATIBLE_PLAYWRIGHT_VERSION")
   abort "Could not read the Playwright version:\n#{version}" unless status.success?
