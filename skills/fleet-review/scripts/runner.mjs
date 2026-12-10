@@ -28,7 +28,7 @@ let models;
 const CONDITIONAL_TIERS = ['focused', 'standard'];
 const CHECK_TIERS = [...CONDITIONAL_TIERS, 'orchestrator', 'second-opinion'];
 const MIN = 60_000;
-const TIMEOUTS = { triage: 15 * MIN, role: 30 * MIN, validator: 45 * MIN, final: 15 * MIN };
+const TIMEOUTS = { triage: 15 * MIN, role: 30 * MIN, validator: 45 * MIN, capture: 10 * MIN, final: 15 * MIN };
 const KEEP_ALIVE_MS = 120 * MIN; // keep the live view up this long after the run ends
 const PORTS = Array.from({ length: 20 }, (_, i) => 4517 + i);
 const ACTIVITY_CAP = 60;
@@ -930,7 +930,7 @@ function renderReport(final, note = '') {
 }
 
 function finish(report, phase = 'done') {
-  if (phase === 'done' && Object.values(state.nodes).some((node) => node.status === 'failed')) {
+  if (phase === 'done' && Object.values(state.nodes).some((node) => node.status === 'failed' && node.id !== 'capture')) {
     phase = 'partial';
     report = report.replace('\n\n', '\n\n> Partial review. Use `resume` after the failed stages are available again.\n\n');
   }
@@ -1195,19 +1195,24 @@ async function captureEvidence(groups, checkpoints) {
   const input = wanted.map(({ id, title, location, reason }) => ({ id, title, location, reason }));
   const prompt = fill(readPrompt('capture'), { ...baseVars(), scratchDir, evidenceDir, groupsJson: JSON.stringify(input) });
   const out = await runStage(node, models.focused, prompt, captureSchema(input.map((g) => g.id)), checkpoints,
-    { timeout: TIMEOUTS.validator, addDirs: [scratchDir, evidenceDir], access: 'evidence' });
+    { timeout: TIMEOUTS.capture, addDirs: [scratchDir, evidenceDir], access: 'evidence' });
   const results = new Map((out?.results ?? []).map((result) => [result.id, result]));
+  // Files are named after their finding, so a session that times out still leaves usable evidence.
+  const saved = fs.readdirSync(evidenceDir).filter((file) => EVIDENCE_EXTENSIONS.test(file));
   node.results = [];
   let missing = 0;
   for (const group of wanted) {
     const result = results.get(group.id);
-    if (!result) missing++;
-    group.evidence_files = result ? keepEvidence({ ...result, finding_ids: group.finding_ids }, evidenceDir) : [];
+    const files = result?.evidence_files?.length ? result.evidence_files
+      : saved.filter((file) => file.startsWith(group.id + '-') || file.startsWith(group.id + '.')).map((file) => path.join(evidenceDir, file));
+    group.evidence_files = keepEvidence({ evidence_files: files, finding_ids: group.finding_ids }, evidenceDir);
+    if (!result && !group.evidence_files.length) missing++;
     node.results.push({ verdict: group.evidence_files.length ? 'captured' : 'not_captured',
-      reason: result?.note || node.error || 'No capture result returned.',
+      reason: result?.note || (group.evidence_files.length ? 'Saved before the session ended without a result.' : node.error || 'No capture result returned.'),
       title: group.title, location: group.location, finding_ids: group.finding_ids, evidence_files: group.evidence_files });
   }
-  // A missing result fails the stage so the report says so and `resume` retries it.
+  // A missing result fails the stage so the live view and report say so and `resume` can retry it.
+  // Capture is optional, so `finish` doesn't count this failure toward a partial review.
   if (missing) {
     node.status = 'failed';
     node.error ||= `No capture result for ${missing} of ${wanted.length} findings.`;
@@ -1357,7 +1362,7 @@ async function pipeline(roles, previous) {
   if (state.nodes.fix.reason) notes.push(state.nodes.fix.reason);
   if (state.nodes.fix.error) notes.push(state.nodes.fix.error);
   await captureEvidence(groups, checkpoints);
-  if (state.nodes.capture.error) notes.push('Visual evidence capture failed: ' + state.nodes.capture.error);
+  if (state.nodes.capture.error) notes.push('Some visual evidence is missing: ' + state.nodes.capture.error);
   state.nodes.final.status = 'done';
   state.final = reportGroups(groups.filter((g) => !g.fixed));
   finish(renderReport(state.final, notes.join(' ')));

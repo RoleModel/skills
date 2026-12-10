@@ -7,7 +7,7 @@ Show each problem as it appears on this branch, as cheaply as you can:
 - Capture only the problem. No before-and-after shots, no full-page tours.
 - Give up on a finding quickly if the app won't start, the screen needs data you can't create safely, or the problem doesn't show. Return no files and a one-line note.
 
-Save files under `{{evidenceDir}}` and return their absolute paths in `evidence_files`. Use `{{scratchDir}}` for scratch work. Return one result per finding ID, with `note` saying what the capture shows or why there is none.
+Save files under `{{evidenceDir}}`, each named after its finding ID, such as `F3-overlap.png`, and return their absolute paths in `evidence_files`. Use `{{scratchDir}}` for scratch work. Return one result per finding ID, with `note` saying what the capture shows or why there is none.
 
 Findings:
 
