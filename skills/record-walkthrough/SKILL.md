@@ -15,10 +15,11 @@ offer it only when the change is a multi-step flow a screenshot can't show.
 ## 0. Check the app
 
 The scripts run from this skill's `scripts/` folder; nothing is copied into the app. The app needs
-RSpec system specs and `ffmpeg` (`brew install ffmpeg`). An app on Selenium or Cuprite still
-records: `record` wraps its Gemfile in `tmp/recordings/.bundle/` with `capybara-playwright-driver`
-added, leaving the app's Gemfile and lockfile alone. Animations play even where the app's specs
-turn them off. Run every command below from the app's root.
+RSpec system specs, Node.js, and `ffmpeg` (`brew install ffmpeg`). An app on Selenium or Cuprite
+still records: `record` wraps its Gemfile in `tmp/recordings/.bundle/` with
+`capybara-playwright-driver` added, leaving the app's Gemfile and lockfile alone, and installs the
+matching Playwright Chromium through npx. Animations play even where the app's specs turn them off.
+Run every command below from the app's root.
 
 ## 1. Decide what the video shows
 

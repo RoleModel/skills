@@ -59,6 +59,7 @@ FileUtils.mkdir_p(OUT_DIR)
 FileUtils.rm_rf(frames_dir)
 FileUtils.mkdir_p(frames_dir)
 File.write(webm, '')
+FileUtils.rm_f("#{webm}.extra")
 
 env = { 'RECORDING_PATH' => webm }
 
@@ -72,17 +73,33 @@ unless File.read(File.join(ROOT, 'Gemfile.lock')).match?(/^    capybara-playwrig
     eval_gemfile #{File.join(ROOT, 'Gemfile').inspect}
     gem 'capybara-playwright-driver', group: :test
   RUBY
-  lockfile = "#{gemfile}.lock"
-  FileUtils.cp(File.join(ROOT, 'Gemfile.lock'), lockfile) unless File.exist?(lockfile)
+  # Start from the app's current lockfile every run, so the recording uses the versions its specs do.
+  FileUtils.cp(File.join(ROOT, 'Gemfile.lock'), "#{gemfile}.lock")
   env['BUNDLE_GEMFILE'] = gemfile
   output, status = Open3.capture2e(env, 'bundle', 'install', '--quiet')
   abort "Could not add capybara-playwright-driver for the recording:\n#{output}" unless status.success?
+end
+
+# An app without Playwright in node_modules gets the CLI version the Ruby client expects, and its
+# Chromium, through npx; the driver's default `npx playwright` would take whatever version npx finds.
+unless File.exist?(File.join(ROOT, 'node_modules/.bin/playwright'))
+  abort 'npx is not installed. Install Node.js, which brings npx.' unless system('which npx > /dev/null')
+  version, status = Open3.capture2e(env, 'bundle', 'exec', 'ruby', '-e',
+                                    "require 'playwright'; print Playwright::COMPATIBLE_PLAYWRIGHT_VERSION")
+  abort "Could not read the Playwright version:\n#{version}" unless status.success?
+  env['PLAYWRIGHT_CLI'] = "npx --yes playwright@#{version}"
+  output, status = Open3.capture2e("#{env['PLAYWRIGHT_CLI']} install chromium")
+  abort "Could not install Playwright's Chromium:\n#{output}" unless status.success?
 end
 
 # rails_helper loads the app's Capybara setup; the recording support builds on it.
 output, status = Open3.capture2e(env, 'bundle', 'exec', 'rspec', '-r', 'rails_helper', '-r', SUPPORT, spec)
 abort "#{output[/^Failures:.*/m] || output}\nThe recording spec failed, so nothing was recorded." unless status.success?
 abort "#{spec} ran but saved no video. Tag its describe block with :recording." if File.empty?(webm)
+if File.exist?("#{webm}.extra")
+  abort "#{spec} saved more than one clip, so the video would miss scenes. Keep one :recording example, " \
+        'and nothing in it that resets the Capybara session.'
+end
 
 def ffmpeg(*args)
   output, status = Open3.capture2e('ffmpeg', '-y', '-loglevel', 'error', *args)

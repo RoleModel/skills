@@ -16,6 +16,7 @@ Capybara.register_driver :playwright_recording do |app|
     args: ['--force-device-scale-factor=1', '--hide-scrollbars', '--no-sandbox'],
     # Let panels and modals animate in, as a user sees them.
     reducedMotion: 'no-preference',
+    playwright_cli_executable_path: ENV.fetch('PLAYWRIGHT_CLI', 'npx playwright'),
     viewport: RECORDING_SIZE,
     record_video_size: RECORDING_SIZE
   )
@@ -84,7 +85,7 @@ module RecordingHelper
   def type_into(label, text, delay: 40)
     find_field(label).click
     page.driver.with_playwright_page do |playwright_page|
-      playwright_page.keyboard.press('Control+A')
+      playwright_page.keyboard.press('ControlOrMeta+A')
       playwright_page.keyboard.type(text, delay:)
     end
     pause 0.3
@@ -118,8 +119,12 @@ RSpec.configure do |config|
     RecordingHelper::Glide.reset
     # Only scripts/record sets RECORDING_PATH; without it the spec runs as a plain system spec.
     # The callback must be registered before the browser starts, or nothing is recorded.
+    # The driver saves a clip on every session reset; a second one would overwrite the first, so it
+    # is flagged for scripts/record to refuse.
     if (path = ENV.fetch('RECORDING_PATH', nil))
-      page.driver.on_save_screenrecord { |video_path| FileUtils.cp(video_path, path) }
+      page.driver.on_save_screenrecord do |video_path|
+        File.empty?(path) ? FileUtils.cp(video_path, path) : FileUtils.touch("#{path}.extra")
+      end
     end
     page.driver.with_playwright_page do |playwright_page|
       playwright_page.add_init_script(script: RecordingHelper::CURSOR_JS)
