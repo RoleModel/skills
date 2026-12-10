@@ -74,14 +74,21 @@
       place(640, 400)
     }
 
+    // A second click before the outline clears keeps the first click's saved outline, or the blue one
+    // would be saved as the original and stay.
+    const highlighted = new WeakMap()
     const highlight = (el) => {
       if (!el || el === document.body || el === root) return
-      const prev = [el.style.outline, el.style.outlineOffset]
+      const current = highlighted.get(el)
+      clearTimeout(current?.timer)
+      const prev = current?.prev ?? [el.style.outline, el.style.outlineOffset]
       el.style.outline = "3px solid rgba(44,95,158,.9)"
       el.style.outlineOffset = "2px"
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         ;[el.style.outline, el.style.outlineOffset] = prev
+        highlighted.delete(el)
       }, 700)
+      highlighted.set(el, { prev, timer })
     }
 
     // Chromium sends a synthetic mousemove at (0, 0) on page load; ignore it so the cursor doesn't jump to the corner.
