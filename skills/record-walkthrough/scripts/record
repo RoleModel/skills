@@ -1,0 +1,120 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'fileutils'
+require 'open3'
+
+FRAME_COUNT = 5
+SHEET_EVERY = 2
+ROOT = Dir.pwd
+OUT_DIR = File.join(ROOT, 'tmp/recordings')
+SUPPORT = File.expand_path('recording.rb', __dir__)
+
+USAGE = <<~TEXT.freeze
+  Usage (from the Rails app's root):
+    ruby <skill>/scripts/record <recording_spec.rb>
+
+  Runs a spec tagged :recording, saves the browser video as an MP4 in tmp/recordings/, and builds
+  two things to check it with: a contact sheet with a small frame every #{SHEET_EVERY}s (is every screen
+  there?) and #{FRAME_COUNT} full-size frames (is the text legible?). Keep the spec in tmp/recordings/
+  so it can be re-run.
+
+  In a :recording spec every click glides a visible cursor to its target, ripples and outlines it.
+  The helpers are pause(seconds = 1.2), show_panel(selector = '[role=dialog]'), linger_on(text),
+  type_into(label, text) to type visibly instead of pasting like fill_in, and glide_to(node) to
+  point without clicking.
+
+  A recording spec:
+
+    require 'rails_helper'
+
+    RSpec.describe 'Invite walkthrough', :recording do
+      it 'sends an invite' do
+        sign_in create(:user, first_name: 'Jane', last_name: 'Doe')
+        visit people_path
+        pause
+        click_on 'Invite'
+        show_panel
+        type_into 'Email', 'jdoe@example.com'
+        click_on 'Send'
+        linger_on 'Invite sent', seconds: 2.5
+      end
+    end
+TEXT
+
+spec = ARGV.first
+abort USAGE if spec.nil? || %w[-h --help].include?(spec)
+spec = File.expand_path(spec)
+abort "No spec at #{spec}.\n\n#{USAGE}" unless File.exist?(spec)
+abort "Run this from the Rails app's root: no spec/rails_helper.rb in #{ROOT}." unless File.exist?(File.join(ROOT, 'spec/rails_helper.rb'))
+abort 'ffmpeg is not installed. Run `brew install ffmpeg`.' unless system('which ffmpeg ffprobe > /dev/null')
+
+name = File.basename(spec, '.rb').delete_suffix('_spec')
+webm = File.join(OUT_DIR, "#{name}.webm")
+mp4 = File.join(OUT_DIR, "#{name}.mp4")
+frames_dir = File.join(OUT_DIR, "#{name}_frames")
+sheet = File.join(OUT_DIR, "#{name}_sheet.png")
+
+FileUtils.mkdir_p(OUT_DIR)
+FileUtils.rm_rf(frames_dir)
+FileUtils.mkdir_p(frames_dir)
+File.write(webm, '')
+
+env = { 'RECORDING_PATH' => webm }
+
+# An app on Selenium or Cuprite gets Playwright from a Gemfile in tmp/ that wraps its own, so the
+# app's Gemfile and lockfile stay untouched. It also gets the CLI version the Ruby client expects, and
+# its Chromium, through npx: the driver's default `npx playwright` would take whatever version npx
+# finds, such as a JS Playwright the app keeps at another version. An app already on Playwright has both.
+unless File.read(File.join(ROOT, 'Gemfile.lock')).match?(/^    capybara-playwright-driver /)
+  abort 'npx is not installed. Install Node.js, which brings npx.' unless system('which npx > /dev/null')
+  bundle_dir = File.join(OUT_DIR, '.bundle')
+  FileUtils.mkdir_p(bundle_dir)
+  gemfile = File.join(bundle_dir, 'Gemfile')
+  File.write(gemfile, <<~RUBY)
+    eval_gemfile #{File.join(ROOT, 'Gemfile').inspect}
+    gem 'capybara-playwright-driver', group: :test
+  RUBY
+  # Start from the app's current lockfile every run, so the recording uses the versions its specs do.
+  FileUtils.cp(File.join(ROOT, 'Gemfile.lock'), "#{gemfile}.lock")
+  env['BUNDLE_GEMFILE'] = gemfile
+  output, status = Open3.capture2e(env, 'bundle', 'install', '--quiet')
+  abort "Could not add capybara-playwright-driver for the recording:\n#{output}" unless status.success?
+
+  version, status = Open3.capture2e(env, 'bundle', 'exec', 'ruby', '-e',
+                                    "require 'playwright'; print Playwright::COMPATIBLE_PLAYWRIGHT_VERSION")
+  abort "Could not read the Playwright version:\n#{version}" unless status.success?
+  env['PLAYWRIGHT_CLI'] = "npx --yes playwright@#{version}"
+  output, status = Open3.capture2e("#{env['PLAYWRIGHT_CLI']} install chromium")
+  abort "Could not install Playwright's Chromium:\n#{output}" unless status.success?
+end
+
+# rails_helper loads the app's Capybara setup; the recording support builds on it.
+output, status = Open3.capture2e(env, 'bundle', 'exec', 'rspec', '-r', 'rails_helper', '-r', SUPPORT, spec)
+abort "#{output[/^Failures:.*/m] || output}\nThe recording spec failed, so nothing was recorded." unless status.success?
+abort "#{spec} ran but saved no video. Tag its describe block with :recording." if File.empty?(webm)
+
+def ffmpeg(*args)
+  output, status = Open3.capture2e('ffmpeg', '-y', '-loglevel', 'error', *args)
+  abort "ffmpeg failed:\n#{output}" unless status.success?
+end
+
+ffmpeg('-i', webm, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4)
+
+probe, status = Open3.capture2e('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4)
+abort "ffprobe could not read #{mp4}:\n#{probe}" unless status.success? && probe.to_f.positive?
+duration = probe.to_f
+frames = Array.new(FRAME_COUNT) do |index|
+  second = (duration * (index + 0.5) / FRAME_COUNT).round(1)
+  frame = File.join(frames_dir, format('%02d.png', index + 1))
+  ffmpeg('-ss', second.to_s, '-i', mp4, '-frames:v', '1', frame)
+  frame
+end
+
+rows = ((duration / SHEET_EVERY).floor + 4) / 4
+ffmpeg('-i', mp4, '-vf', "fps=1/#{SHEET_EVERY},scale=467:-1,tile=4x#{rows}", '-frames:v', '1', sheet)
+
+puts "Recording (#{duration.round}s): #{mp4}"
+puts "Contact sheet: #{sheet}"
+puts 'Frames:'
+puts frames
