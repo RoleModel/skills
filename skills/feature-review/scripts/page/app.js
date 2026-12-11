@@ -67,6 +67,12 @@
   state.groupNotes = state.groupNotes || {};
   state.rrDismissed = state.rrDismissed || {};
   state.rrNotes = state.rrNotes || {};
+  // What the reviewer changed in the parts the page adds: extras holds an edited or removed summary
+  // section ({ text, from, removed }), noDiagrams the diagrams left out, noRefs the recommendations
+  // whose comment should not point at their diagrams.
+  state.extras = state.extras || {};
+  state.noDiagrams = state.noDiagrams || {};
+  state.noRefs = state.noRefs || {};
   const save = () => {
     if (!store.set(KEY + ':review', JSON.stringify(state)))
       flash('Could not save comments locally (storage full or blocked?). They will be lost if you close this tab.', true);
@@ -524,7 +530,32 @@
     return '## From my last review\n\n' + list.map((r) => '> ' + oneLine(r.t.comments[0].body) + '\n\n' +
       '**' + ({ yes: 'Resolved', no: 'Still open' }[recStatus(r)] || 'Noted') + '.**' + (rrReplyOf(r) ? ' ' + rrReplyOf(r).body.trim() : '')).join('\n\n---\n\n');
   };
-  const fullBody = (refs) => [state.body.trim(), earlierMd(), recsMd(refs), concernsMd()].filter(Boolean).join('\n\n');
+  // Diagrams on the recommendations going out (said yes to, or partly) are posted as images in one
+  // comment after the review, which only a served page with a PR does. The reviewer can leave any out.
+  const POSTS_DIAGRAMS = !!(PR && SERVER);
+  const diagramKey = (rid, i) => rid + ':' + i;
+  const allDiagrams = () => !POSTS_DIAGRAMS ? [] : recs.filter((r) => ['yes', 'mixed'].includes(recStatus(r)))
+    .flatMap((r) => (r.visuals || []).map((d, i) => ({ key: diagramKey(r.rid, i), rid: r.rid, rec: r.title, d })).filter((x) => x.d && x.d.kind !== 'video'));
+  const diagramList = () => allDiagrams().filter((x) => !state.noDiagrams[x.key]);
+  // Diagrams are numbered in the order they are posted: "Diagram 2: …" in the diagrams comment, "See diagram 2" where it belongs.
+  const diagramRefs = () => diagramList().reduce((m, x, i) => Object.assign(m, { [x.rid]: (m[x.rid] || []).concat(i + 1) }), {});
+  const seeDiagrams = (ns) => 'See diagram' + (ns.length > 1 ? 's ' + ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1] : ' ' + ns[0]) + ' below.';
+
+  // The sections the page adds to the summary. Each is generated from the reviewer's decisions, and
+  // the reviewer can edit or remove it on the Submit page. An edit keeps the text it was made from,
+  // so the page can tell when the decisions have moved on since.
+  const EXTRAS = [
+    { key: 'earlier', label: 'From my last review', gen: () => earlierMd() },
+    { key: 'recs', label: 'Recommendations', gen: () => recsMd(diagramRefs()) },
+    { key: 'concerns', label: 'Feature concerns', gen: () => concernsMd() },
+  ];
+  const extraText = (x) => {
+    const g = x.gen(), o = state.extras[x.key];
+    if (!g || (o && o.removed)) return '';
+    return o && o.text != null ? o.text.trim() : g;
+  };
+  const extraStale = (x) => { const o = state.extras[x.key]; return !!(o && o.text != null && o.from !== x.gen()); };
+  const fullBody = () => [state.body.trim()].concat(EXTRAS.map(extraText)).filter(Boolean).join('\n\n');
   // Diagrams can sit in the overview, in a reading-guide group (shown under its header in the code step), or both.
   // A group's own visuals are diagrams pinned to it, so they show on its gist and above its code.
   const diagrams = ((OV && OV.diagrams) || []).concat((GUIDE.groups || []).flatMap((g) => (g.title ? g.visuals || [] : []).map((d) => Object.assign({ group: g.title }, d))));
@@ -956,6 +987,7 @@
       (opts.inline ? '' : '<button type="button" data-ed="cancel">Cancel</button><button type="button" data-ed="save" class="primary">' +
         (opts.saveLabel || (draft.id ? 'Update comment' : draft.subject === 'reply' ? 'Add reply to review' : 'Add to review')) + '</button>') + '</div>';
     const ta = wrap.querySelector('textarea'), pv = wrap.querySelector('.epreview'), hint = wrap.querySelector('.hint');
+    if (opts.attach === false) { wrap.querySelector('[data-tool="attach"]').remove(); hint.innerHTML = hint.innerHTML.replace(' &middot; paste or drop files', ''); }
     const hintText = hint.innerHTML;
     const atts = wrap.querySelector('.eatts'), picker = wrap.querySelector('input[type=file]');
     ta.value = draft.body || '';
@@ -1011,7 +1043,7 @@
       atts.innerHTML = draft.attachments.map((a) => '<span class="chip">' + esc(a.name) + ' &middot; ' +
         Math.max(1, Math.round(a.size / 1024)) + ' KB<button type="button" data-rm="' + a.id + '" title="Remove">&times;</button></span>').join('');
     };
-    const addFiles = (list) => Array.from(list || []).forEach((file) => {
+    const addFiles = (list) => opts.attach === false ? tell('Attach files in your own message above.', true) : Array.from(list || []).forEach((file) => {
       if (file.size > MAX_ATT) { tell(file.name + ' is over 3 MB; link to it instead.', true); return; }
       const rd = new FileReader();
       rd.onload = () => {
@@ -2086,7 +2118,9 @@
       esc(v.tip) + '">' + v.label + '</button>').join('') + '</div>'
       : '<div class="svverdicts"><button type="button" class="primary" id="svmd2">Copy review as Markdown</button></div>') +
     '<div class="svnote" id="svhelp"></div><div class="svstatus" id="svstatus"></div></div>' +
+    '<details class="svfold" id="svextrablock" open><summary id="svextrasum"></summary><div id="svextras"></div></details>' +
     '<details class="svfold" id="svcomments"><summary id="svcount"></summary><div id="svlist"></div></details>' +
+    '<details class="svfold" id="svdiagblock"><summary id="svdiagsum"></summary><div id="svdiags"></div></details>' +
     '<details class="svfold" id="svrecblock"><summary id="svrecsum"></summary><div id="svrec"></div></details>' +
     '<details class="svfold" id="svchkblock"><summary id="svchksum"></summary><div id="svchk"></div></details>' +
     '<details class="svfold" id="svautoblock"><summary id="svautosum"></summary><ul class="svauto" id="svauto"></ul></details>' +
@@ -2095,15 +2129,122 @@
 
   // The whole review as GitHub will show it: the summary, then what the page adds to it, then a
   // line on what rides along as line comments. Ship it adds the squirrel.
-  const bodyFor = (shipit, refs) => [fullBody(refs), shipit ? SHIPIT : ''].filter(Boolean).join('\n\n');
+  const bodyFor = (shipit) => [fullBody(), shipit ? SHIPIT : ''].filter(Boolean).join('\n\n');
   function fullPreview() {
-    const body = bodyFor(false), n = state.comments.length;
+    const body = bodyFor(false), n = state.comments.length, nd = diagramList().length;
     const nr = state.comments.filter((c) => c.subject === 'reply').length;
     const extra = MD.render(body, { attachments: attMap(state.bodyAttachments) });
     return (extra || '<p class="svnote">No summary. ' + (n ? 'The review is its comments.' : 'Approve is the only verdict that can post with nothing written.') + '</p>') +
       (n ? '<p class="svprevmore">Plus ' + [n - nr ? plural(n - nr, 'line comment') : '', nr ? plural(nr, 'reply', 'replies') : ''].filter(Boolean).join(' and ') +
-        ', posted on their lines. <a href="#" data-open="svcomments">See them</a></p>' : '');
+        ', posted on their lines. <a href="#" data-open="svcomments">See them</a></p>' : '') +
+      (nd ? '<p class="svprevmore">Then ' + plural(nd, 'diagram') + ', posted as images in one comment after the review. <a href="#" data-open="svdiagblock">See them</a></p>' : '');
   }
+
+  // The summary sections the page adds, each shown as it will post with Edit and Remove. Editing
+  // happens in place; one section is open for editing at a time.
+  let extraEdit = null;
+  function extrasHtml() {
+    return EXTRAS.filter((x) => x.gen()).map((x) => {
+      const o = state.extras[x.key] || {}, edited = o.text != null;
+      const note = o.removed ? 'Left out of the review' : edited ? 'Edited' : 'Added from your decisions';
+      // The section's own bold heading shows in its text; the label stands in for it when there is no text showing.
+      const shown = !o.removed && !(extraEdit && extraEdit.key === x.key);
+      const head = '<div class="chead">' + (shown ? '' : '<b>' + x.label + '</b>') + '<span>' + note + '</span></div>';
+      if (extraEdit && extraEdit.key === x.key) return '<div class="card svextra editing" data-extra="' + x.key + '">' + head + '<div class="svxslot"></div></div>';
+      const stale = !o.removed && extraStale(x) ? '<div class="svxstale">Your decisions changed after you edited this, so it may be out of date. ' +
+        'Reset it to see the new text, or Edit it again.</div>' : '';
+      const acts = o.removed ? btnX('restore', 'Put back')
+        : (edited ? btnX('reset', 'Reset', 'quiet') : '') + btnX('remove', 'Remove', 'quiet') + btnX('edit', 'Edit');
+      return '<div class="card svextra' + (o.removed ? ' off' : '') + '" data-extra="' + x.key + '">' + head + stale +
+        (o.removed ? '' : '<div class="md">' + mdHtml(extraText(x)) + '</div>') +
+        '<div class="reccfoot"><span class="sp"></span>' + acts + '</div></div>';
+    }).join('');
+  }
+  const btnX = (act, label, cls) => '<button type="button" data-xact="' + act + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</button>';
+  function editExtra(x) {
+    const draft = { key: x.key, body: extraText(x) || x.gen(), attachments: [] };
+    const close = () => { extraEdit = null; renderSubmit(); };
+    draft.el = makeEditor(draft, {
+      saveLabel: 'Save', attach: false,
+      onSave: () => {
+        const text = draft.body.trim(), g = x.gen();
+        if (!text) state.extras[x.key] = { removed: true };
+        else if (text === g.trim()) delete state.extras[x.key];
+        else state.extras[x.key] = { text, from: g };
+        save(); close();
+      },
+      onCancel: close,
+    });
+    draft.el.querySelector('.eloc').textContent = 'Goes into the summary after your message';
+    extraEdit = draft;
+    renderSubmit();
+    draft.el.querySelector('textarea').focus();
+  }
+  $('svextras').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-xact]'), card = b && b.closest('[data-extra]');
+    if (!card || card.classList.contains('editing')) return;
+    const x = EXTRAS.find((y) => y.key === card.dataset.extra), o = state.extras[x.key];
+    if (extraEdit && b.dataset.xact === 'edit') { flash('Save or cancel the section you are editing first.'); return; }
+    if (b.dataset.xact === 'edit') { editExtra(x); return; }
+    if (b.dataset.xact === 'remove') state.extras[x.key] = Object.assign({}, o, { removed: true });
+    else if (b.dataset.xact === 'restore') { delete o.removed; if (o.text == null) delete state.extras[x.key]; }
+    else if (b.dataset.xact === 'reset') delete state.extras[x.key];
+    save();
+    renderSubmit();
+  });
+
+  // Each diagram that will post, drawn once and kept, with a switch to leave it out.
+  const diagEls = new Map();
+  function renderDiagrams() {
+    const list = allDiagrams(), on = diagramList().map((x) => x.key);
+    $('svdiagblock').classList.toggle('hidden', !list.length);
+    if (!list.length) return;
+    $('svdiagsum').innerHTML = '<b>Diagrams</b> <span class="svnote">' + on.length + ' of ' + list.length + ' posted in a comment after the review</span>';
+    const box = $('svdiags');
+    box.innerHTML = '<p class="svnote" style="margin-top:0">These come from the recommendations you said yes to. Leave out any that the review does not need; ' +
+      'the numbers and the "See diagram" lines follow what is left.</p>';
+    let lastRec = null;
+    list.forEach((x) => {
+      if (x.rec !== lastRec) { box.insertAdjacentHTML('beforeend', '<div class="svfile">' + inlineMd(x.rec) + '</div>'); lastRec = x.rec; }
+      const n = on.indexOf(x.key) + 1, off = !!state.noDiagrams[x.key];
+      const item = document.createElement('div');
+      item.className = 'svdiag' + (off ? ' off' : '');
+      item.innerHTML = '<label class="svdhead"><input type="checkbox" data-diag="' + esc(x.key) + '"' + (off ? '' : ' checked') + '> ' +
+        (off ? 'Left out' : 'Diagram ' + n) + (x.d.title ? ': ' + esc(x.d.title) : '') + '</label>';
+      if (!diagEls.has(x.key)) diagEls.set(x.key, DIAG.render(x.d, mdHtml));
+      item.appendChild(diagEls.get(x.key));
+      box.appendChild(item);
+    });
+  }
+  $('svdiags').addEventListener('change', (e) => {
+    const k = e.target.dataset.diag;
+    if (!k) return;
+    if (e.target.checked) delete state.noDiagrams[k]; else state.noDiagrams[k] = true;
+    save();
+    renderSubmit();
+  });
+
+  // The first comment of each recommendation with diagrams points at them; the reviewer can drop that line.
+  const refLines = () => {
+    const refs = diagramRefs(), pointed = new Set(), out = new Map();
+    ordered(state.comments).forEach((c) => {
+      const r = c.sid && recOfSid(c.sid);
+      if (!r || pointed.has(r.rid) || !(refs[r.rid] || state.noRefs[r.rid])) return;
+      pointed.add(r.rid);
+      out.set(c.id, { rid: r.rid, text: refs[r.rid] && !state.noRefs[r.rid] ? seeDiagrams(refs[r.rid]) : null });
+    });
+    return out;
+  };
+  const refHtml = (ref) => !ref ? '' : ref.text
+    ? '<div class="svref">Adds &ldquo;' + esc(ref.text) + '&rdquo; to the end<button type="button" class="quiet" data-ref-off="' + esc(ref.rid) + '">Leave out</button></div>'
+    : '<div class="svref off">The line pointing at its diagrams is left out<button type="button" class="quiet" data-ref-on="' + esc(ref.rid) + '">Put back</button></div>';
+  $('svlist').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ref-off],[data-ref-on]');
+    if (!b) return;
+    if (b.dataset.refOff) state.noRefs[b.dataset.refOff] = true; else delete state.noRefs[b.dataset.refOn];
+    save();
+    renderSubmit();
+  });
 
   let bodyDraft;
   const mountBody = () => {
@@ -2195,16 +2336,25 @@
     $('svcount').innerHTML = '<b>Comments</b> <span class="svnote">' + plural(all.length - nr, 'comment') + (nr ? ' · ' + plural(nr, 'reply', 'replies') : '') +
       (pend.length ? ' · ' + plural(pend.length, 'suggestion') + ' waiting for you' : '') + '</span>';
     let html = '', last = null;
+    const refs = refLines();
     all.concat(pend).forEach((c) => {
       if (c.path !== last) { html += '<div class="svfile">' + esc(c.path) + '</div>'; last = c.path; }
       const pending = !!(c.sid && !c.id), r = replyingTo(c);
       const quote = r ? '<div class="rquote"><b>' + esc(r.author) + '</b> ' + esc(r.excerpt) + '</div>' : '';
       html += isSubmitDraft(c, pending) ? '<div class="svedit">' + snippetHtml(c) + quote + '</div>'
-        : cardHtml(c, pending).replace('<div class="md">', snippetHtml(c) + quote + '<div class="md">');
+        : cardHtml(c, pending).replace('<div class="md">', snippetHtml(c) + quote + '<div class="md">')
+          .replace('<div class="reccfoot">', refHtml(refs.get(c.id)) + '<div class="reccfoot">');
     });
     $('svlist').innerHTML = html || '<p class="svnote">No comments yet. Click a line number in the diff to comment on it, drag across line numbers to comment on a range, or use a file\'s Comment button.</p>';
     const slot = editing && editing.inSubmit && $('svlist').querySelector('.svedit');
     if (slot) slot.appendChild(editing.el);
+    const xs = EXTRAS.filter((x) => x.gen()), xon = xs.filter(extraText);
+    $('svextrablock').classList.toggle('hidden', !xs.length);
+    $('svextrasum').innerHTML = '<b>Added to your summary</b> <span class="svnote">' + xon.length + ' of ' + plural(xs.length, 'section') + ' posting</span>';
+    $('svextras').innerHTML = extrasHtml();
+    const xslot = extraEdit && $('svextras').querySelector('.svxslot');
+    if (xslot) xslot.appendChild(extraEdit.el); else extraEdit = null;
+    renderDiagrams();
     $('svchkblock').classList.toggle('hidden', !checks.length);
     if (checks.length) {
       const open = checks.filter((c) => !checkOf(c).s).length, list = concerns();
@@ -2308,13 +2458,8 @@
     const ev = verdict ? verdict.ev : state.event, shipit = !!(verdict && verdict.shipit);
     const strip = (a) => ({ id: a.id, name: a.name, type: a.type, data: a.data });
     // Submitting posts the diagrams after the review, so the first comment of each recommendation points at its own.
-    const refs = verdict && PR ? diagramRefs() : {}, pointed = new Set();
-    const withRefs = (c) => {
-      const r = c.sid && recOfSid(c.sid);
-      if (!r || !refs[r.rid] || pointed.has(r.rid)) return c.body;
-      pointed.add(r.rid);
-      return c.body.trimEnd() + '\n\n' + seeDiagrams(refs[r.rid]);
-    };
+    const refs = refLines();
+    const withRefs = (c) => { const ref = refs.get(c.id); return ref && ref.text ? c.body.trimEnd() + '\n\n' + ref.text : c.body; };
     const comments = ordered(state.comments).map((c) => {
       const span = rowsOf(c), f = byName.get(c.path);
       const t = c.subject === 'reply' ? threadById.get(c.thread_id) : null;
@@ -2333,7 +2478,7 @@
       };
     });
     const data = { version: 1, title: META.title, slug: META.slug, range: META.range || null, pr: PR, commit_id: META.commitId || null,
-      event: PR ? ev : null, shipit: shipit || undefined, body: bodyFor(shipit, refs), attachments: (state.bodyAttachments || []).map(strip), comments,
+      event: PR ? ev : null, shipit: shipit || undefined, body: bodyFor(shipit), attachments: (state.bodyAttachments || []).map(strip), comments,
       feature_checks: checks.map((c) => ({ text: c.text, status: checkOf(c).s || 'open', note: checkOf(c).note || undefined })),
       recommendations: recs.map((r) => ({ id: r.rid, title: r.title, kind: r.kind || null, severity: r.severity || null, status: recStatus(r), comments: r.sids.length,
         principle: r.principle && r.principle.name ? { name: r.principle.name, guide: r.principle.guide || null } : null,
@@ -2430,6 +2575,7 @@
       const nr = data.comments.filter((c) => c.subject === 'reply').length;
       state.submitted = { url: r.url, at: Date.now(), event: data.event, shipit: !!v.shipit, comments: data.comments.length - nr, replies: nr, notes: r.notes || [] };
       state.comments = []; state.body = ''; state.bodyAttachments = []; state.checks = {}; state.recs = {}; state.autoYes = {}; state.reactions = {}; state.recNotes = {}; state.groupNotes = {}; state.rrDismissed = {}; state.rrNotes = {};
+      state.extras = {}; state.noDiagrams = {}; state.noRefs = {};
       save();
       mountBody();
       files.forEach(renderFile);
@@ -2443,13 +2589,6 @@
       status(e.message, 'err');
     }
   }
-  // Diagrams on the recommendations going out (said yes to, or partly) are posted as images in one
-  // comment after the review. Each is drawn off screen with the page's own styles, then rasterized.
-  const diagramList = () => recs.filter((r) => ['yes', 'mixed'].includes(recStatus(r)))
-    .flatMap((r) => (r.visuals || []).filter((d) => d && d.kind !== 'video').map((d) => ({ rid: r.rid, rec: r.title, d })));
-  // Diagrams are numbered in the order they are posted: "Diagram 2: …" in the diagrams comment, "See diagram 2" where it belongs.
-  const diagramRefs = () => diagramList().reduce((m, x, i) => Object.assign(m, { [x.rid]: (m[x.rid] || []).concat(i + 1) }), {});
-  const seeDiagrams = (ns) => 'See diagram' + (ns.length > 1 ? 's ' + ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1] : ' ' + ns[0]) + ' below.';
   // Drawn by the diagram kit, off screen with the page's own styles, then rasterized.
   const diagramPng = (d) => DIAG.png(d, mdHtml);
 
