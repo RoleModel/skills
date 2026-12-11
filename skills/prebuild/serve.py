@@ -6,6 +6,7 @@ import re
 import sys
 import threading
 import time
+from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -138,14 +139,19 @@ def build_handler(session, port, kit):
 
 def wait_for_done(session, stage):
     """Blocks until someone presses I'm done for this stage, so Claude can wait in the background."""
-    board = session / "board.json"
+    board_path = session / "board.json"
     while True:
         try:
-            done = json.loads(board.read_bytes()).get("done", {}).get(stage)
-        except (OSError, ValueError):
+            board = json.loads(board_path.read_bytes())
+            done = board.get("done", {}).get(stage)
+            # After a polish the old flag lingers until the page reloads the deck, so only feedback on the current deck counts.
+            if done and stage == "feedback":
+                sent = datetime.fromisoformat(done.replace("Z", "+00:00")).timestamp()
+                done = done if sent > (session / "deck.json").stat().st_mtime else None
+        except (OSError, ValueError, AttributeError):
             done = None
         if done:
-            print(f"{stage} pass done at {done}" + (f" ({json.loads(board.read_bytes()).get('review')})" if stage == "feedback" else ""), flush=True)
+            print(f"{stage} pass done at {done}" + (f" ({board.get('review')})" if stage == "feedback" else ""), flush=True)
             return
         time.sleep(2)
 
