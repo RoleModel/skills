@@ -34,6 +34,7 @@ The table in `README.md` lists every skill. Each skill's `SKILL.md` is its sourc
 ## Key Conventions
 
 - When editing skills, preserve the YAML frontmatter format at the top of SKILL.md files.
+- When a skill has `metadata.version`, bump it in the same PR as any change to its behavior, prompts, scripts or templates. Bump the minor number (`1.1` → `1.2`) by default and the major number when the change breaks how people invoke it or what it produces. Wording and typo fixes that don't change behavior need no bump. Keep the skill's existing format (`"1.2"`, `'3.15'`, `1.0.0`).
 - New and changed skills must meet "What makes a good skill" in README.md: only what the model doesn't already know, one job, a model-facing description, a Gotchas section, under ~200 lines, pointers to the source of truth instead of copies, and no client data.
 - Examples use generic models (`Widget`, `Order`, `Article`), `example.com`, and placeholder handles (`jdoe`). Never client names, codenames, internal hostnames, real people's usernames, or code lifted from a client app.
 - BEM, Optics, and UX Review are designed to work together — BEM provides CSS structure, Optics provides design tokens and components, and UX Review finds usability problems whose fixes use both.
