@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -135,11 +136,29 @@ def build_handler(session, port, kit):
     return Handler
 
 
+def wait_for_done(session, stage):
+    """Blocks until someone presses I'm done for this stage, so Claude can wait in the background."""
+    board = session / "board.json"
+    while True:
+        try:
+            done = json.loads(board.read_bytes()).get("done", {}).get(stage)
+        except (OSError, ValueError):
+            done = None
+        if done:
+            print(f"{stage} pass done at {done}" + (f" ({json.loads(board.read_bytes()).get('review')})" if stage == "feedback" else ""), flush=True)
+            return
+        time.sleep(2)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Serve a prebuild session: deck.json in, board.json and photos/ out.")
     parser.add_argument("session_dir")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--wait", choices=["feedback", "owner", "live"], help="don't serve; exit once that pass is handed back")
     args = parser.parse_args()
+
+    if args.wait:
+        return wait_for_done(Path(args.session_dir).expanduser().resolve(), args.wait)
 
     kit = find_diagram_kit()
     session = Path(args.session_dir).expanduser().resolve()

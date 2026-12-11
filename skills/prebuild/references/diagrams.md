@@ -121,6 +121,11 @@ loop, and `divider` separates phases.
 other kind, and its `title` replaces the "Before"/"After" label, which makes it
 good for two options as well as before and after.
 
+Each side gets half the slide's column, so a side with four or more boxes
+across one layer fails `diagramCheck()`. Keep about three across per side:
+fold unchanged boxes into one ("4 existing scopes") and say the rest in a
+`caption`.
+
 ## `svg` and `html`: anything else
 
 Hand-written markup for real geometry (a plan view, a ladder, a platform),

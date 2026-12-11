@@ -56,16 +56,17 @@ window. Nothing else goes on it.
     such as a shared form, a job or stored data, or related work that
     collides). The test: the owner would say "huh, I didn't account for that".
   - a **constraint** the question depends on: an acceptance criterion, an
-    exclusion, or a rule from the owner's breakdown (`"ref": "BRAVE
-    breakdown"`).
+    exclusion, or a rule from a breakdown (`"ref": "Breakdown (Sam)"`,
+    naming who wrote it).
 
   If there's nothing to put here, there's no slide. A risk with no evidence
   isn't a `why`; put it on the board as an Open note instead.
 - `question`: one question, pointed at the `why`.
-- `stance`: optional `{text, from}`. The owner's own answer, from their
+- `stance`: optional `{text, from}`. The owner's own answer, from a
   breakdown or the explain-back, shown under the question so the teammate
-  can push back on it. Allowed at any assist level, because it's the owner's
-  words, never Claude's.
+  can push back on it. Allowed at any assist level, because it's a person's
+  words, never Claude's. `from` names them: `"Owner"`, or `"Sam (breakdown)"`
+  for a teammate's handed-off breakdown.
 - `diagram`: optional, and left out unless it earns its place (see "When to
   draw one" in `diagrams.md`). Required on `picture`. A diagram-kit diagram;
   draw the thing the `why` points at inside it.
@@ -78,6 +79,19 @@ window. Nothing else goes on it.
     `notes` can put things there too. Notes can be dragged between all of
     these by their ⠿ grip.
   - `risks`: items with likelihood and impact ratings (L, M or H)
+
+  On every board, notes reorder and move by their ⠿ grip, and a note whose
+  text ends in `?` is Open (editing the `?` away un-marks it; the **Open**
+  button overrides until the `?` changes).
+- `choices`: optional, for questions answered by picking: yes/no, A or B, or
+  one of a short list. `[{"id", "label", "options"}]`, one entry per pick, so
+  a slide can ask several (e.g. what each of `#`, `>` and `@` opens). Each
+  shows as a row of buttons above the board; clicking the picked one again
+  clears it. Picks save to `board.json` as `slides.<id>.choices.<choice id>`.
+  The board stays, for the reasoning. Never pre-pick one, at any assist level.
+  ```json
+  "choices": [{"id": "fit", "label": "Orders search", "options": ["In this card", "Split out"]}]
+  ```
 - `consider`: `nudge` assist level only. A hint that stays hidden until someone
   opens it.
 - `seed`: `strawman` assist level only. `[{"text", "col"}]`, shown as dashed
