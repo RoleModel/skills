@@ -36,6 +36,7 @@ What isn't a skill: a project's own conventions (put those in its `AGENTS.md` or
 
 | Skill | Description |
 |-------|-------------|
+| **[app-config](skills/app-config)** | Bring an older app's settings in line with `rolemodel:dotenv`: move `env.rb` and `.env_overrides.rb` values to `EnvValue` defaults and `.env.local`, read every setting once with `EnvValue`, rename old ENV keys to the gem's names (`DB_HOST`, `POSTGRES_USER`, `DEFAULT_URL` and others), and move the app's own `config/database.yml` to the generator's template. Includes a full before-and-after example of the database change (`database.yml`, devcontainer, workflows). |
 | **[controller-patterns](skills/controller-patterns)** | RoleModel's controller shapes (standard, child resource, view of a parent) with ActionPolicy authorization, `params.expect`, redirects, modals, shallow routes, and no custom actions. Pundit mapping in Gotchas. |
 | **[dynamic-forms](skills/dynamic-forms)** | Forms that change as they are filled in (dependent dropdowns, conditional fields, dynamic option lists) with the `turbo_form` gem, RoleModel's mechanism for dynamic form interaction. Supersedes hand-wired `turbo_fetch`. |
 | **[turbo-modals](skills/turbo-modals)** | RoleModel's Turbo Frame modal and panel pattern from `rolemodel_rails`: `modal_link_to`, `render layout: 'modal'`, 422 on errors, redirect on success, and never the `layout` class method. |
