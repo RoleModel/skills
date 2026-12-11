@@ -35,14 +35,18 @@ if needed) → **Wrap-up** (Claude) → **Share**.
 
 ### Gather
 Read the card (title, description, estimate, labels, acceptance criteria), its
-parent, the other cards in its project, and any blocking cards. Then look at
-the code the card touches: models, controllers, jobs, specs, and anything else
-that uses them.
+parent, its blocking and related cards, and the titles of the other cards in
+its project; open only those that touch the same code. Then look at the code
+the card touches (models, controllers, jobs, specs, and anything else that
+uses them) on the branch the card will be built from, with
+`git show "${ref}:path"`, never the working tree, which may be on other work.
 
 ### Look for a breakdown
-Check whether the owner already ran `brave-breakdown` on this card. Don't ask:
-look for a "BRAVE Breakdown" heading in this conversation first, then in the
-card's description and comments.
+Check whether anyone already broke this card down. Don't ask: look in this
+conversation first, then the card's description and comments, for a write-up
+with decisions, an approach and risks, whatever its heading. A teammate's
+handed-off breakdown counts; label what you take from it with their name,
+e.g. `"from": "Sam (breakdown)"`.
 
 **When there is one, build from it:**
 - Skip questions it already answers, and shorten the explain-back to "Built
@@ -51,7 +55,9 @@ card's description and comments.
 - Its approach and scope become the `stance` on the slide they answer, so the
   teammate can challenge them; its rules can be a slide's `why`.
 - Its risks and open questions go on their boards as `notes` marked Open.
-  They're the owner's own words, so this is allowed even in `interviewer` mode.
+  They're a person's words, not Claude's, so this is allowed even in
+  `interviewer` mode. Check each claim first (a PR it names may have merged
+  since); leave out what's stale and say so in the explain-back.
 - Spend prep on what it missed: stale card text, hidden reach, colliding
   work. Those are the gaps the teammate session is for.
 
@@ -72,9 +78,9 @@ The owner may move the tier up or down by one. Record their reason.
 ### Explain it back
 Before building anything, tell the owner what the task is, as you understand
 it, in no more than three lines plus one diagram. Chat doesn't render
-Mermaid, so draw that diagram with your visual tool if you have one.
-Otherwise draw it as plain text with box-drawing characters, inside a code
-block:
+Mermaid. If you have a tool that draws inline visuals (such as `show_widget`),
+you must draw the diagram with it. Only without one, draw it as plain text
+with box-drawing characters, inside a code block:
 
 ```
 Drawing set PDF ──┬──▶ Top
@@ -107,7 +113,8 @@ Slides, in order:
    cap. Find gaps by checking approach, scope, done when, risks and edge
    cases, and dependencies; these find questions but never name slides.
    `board`: `columns` to sort things (In / Out), `risks` to rate them,
-   otherwise `stickies`.
+   otherwise `stickies`. A yes/no, A-or-B or pick-one question gets
+   `choices` as well, so the team clicks an answer and notes the why.
 
 Rules for slides:
 - **No gap, no slide.** Every question slide has a `why`: a gap, or a
@@ -117,27 +124,34 @@ Rules for slides:
   "What breaks if…". Never ask anything as vague as "Any thoughts on scope?".
 - **A diagram only when it earns its place** ("When to draw one" in
   `references/diagrams.md`; read it first). Most question slides have none;
-  `picture` always does. Render-check each with `diagramCheck()`.
+  `picture` always does. Render-check each with `diagramCheck()`: start the
+  server now for this, before the deck review.
 - **No fact lists or prose.** Background no question needs stays out.
 
 ### Assist level
 Use `--assist` if given. Otherwise use `assist:` from `~/.claude/prebuild.yml`.
 If neither is set, use `interviewer`.
-- **`interviewer`** (default): verified findings and diagrams only. No
-  opinions, and nothing pre-filled on the boards.
-- **`nudge`**: one hidden "Did you consider…" hint per slide (`consider`).
-- **`strawman`**: draft answers on the boards for the team to keep, edit or
-  delete (`seed`).
-- At any level, the owner's own words can go on as `stance` and `notes`.
+- **`interviewer`** (default): verified findings and diagrams only, nothing
+  pre-filled. **`nudge`**: one hidden "Did you consider…" hint per slide
+  (`consider`). **`strawman`**: draft answers on the boards (`seed`).
+- At any level, the owner's or a breakdown's words can go on as `stance` and
+  `notes`.
 
 ### Owner reviews the deck
-Show the owner a short list of the slides (topic, question, a one-line summary
-of the diagram) and ask what to cut, reword or add. Rewrite `deck.json` until
-they're happy. Don't start the session before they approve the deck.
+Open `http://localhost:8765/?feedback`. A banner marks it as deck review: the
+slides work exactly as in the pass, but answers aren't saved, and a blue box
+on each slide takes feedback (what to cut, reword or regroup). The owner then
+presses **Send feedback** or **Approve the deck** on the last
+slide. Wait with `serve.py <session> --wait feedback` in the background. On
+exit, read `board.json`: `review` is `polish` or `approved`, and
+`feedback.<slide id>.notes` holds the feedback (`_wrapup` is deck-wide).
+To polish, rewrite `deck.json` and keep each slide's id; the page reloads,
+clears the feedback on the slides you changed, and you wait again. Once it's
+approved, the same page becomes the owner pass.
 
 ## 2. Session: owner pass first, then live on what's still Open
 
-Start the server in the background:
+Start the server in the background, if the render check hasn't already:
 
 ```bash
 python3 <this skill's folder>/serve.py ~/.prebuild/<ISSUE-ID> --port 8765
@@ -146,12 +160,14 @@ python3 <this skill's folder>/serve.py ~/.prebuild/<ISSUE-ID> --port 8765
 If port 8765 is taken, pick another and use it in the URLs below.
 
 ### 2a. Owner pass (async, owner alone)
-Open `http://localhost:8765/` in your client's browser pane if it has one, or
-with `open` if not. Tell the owner to go through every slide alone, answer
+Approving the deck moves the page to `http://localhost:8765/`; otherwise open
+it in your client's browser pane if it has one, or with `open` if not. Tell the owner to go through every slide alone, answer
 what they can on the boards, write anything they can't settle as an **Open
-question** (or press **Open** on an existing note), and say "done" at the
-end. Everything saves as they go. The whiteboard is in
-`references/whiteboard.md` if they ask. Then stay quiet until they say done.
+question** (a note ending in `?` is one), and press **I'm done** on the
+wrap-up slide. Everything saves as they go. The whiteboard is in
+`references/whiteboard.md` if they ask. Then run `serve.py <session> --wait
+owner` in the background; it exits when they press it. Saying "done" in chat
+works too.
 
 ### 2b. Live session, only if something is Open
 Read `board.json` and count the Open notes per slide, ignoring untouched
@@ -162,13 +178,16 @@ session with a teammate now or wrap up with them as open questions. With
 
 For a live session, open `http://localhost:8765/?open`. It shows only slides
 with Open notes, with settled notes dimmed. Tell them to talk through each
-one, turn **Open** off and add the answer once it's settled, and say "done"
-at the end. Anything still Open becomes an open question. If they use
-Granola, it's worth recording. Then stay quiet unless asked directly.
+one, turn **Open** off and add the answer once it's settled, and press
+**I'm done** at the end (wait with `--wait live`). Anything still Open
+becomes an open question. If they use Granola, it's worth recording. Then
+stay quiet unless asked directly.
 
 ## 3. Wrap-up (Claude)
 
-1. Read `~/.prebuild/<ISSUE-ID>/board.json`, and look at every image in
+1. Read `~/.prebuild/<ISSUE-ID>/board.json` (each slide's notes and
+   `choices` picks, plus the wrap-up's "Anything missing?" notes under
+   `slides._wrapup`), and look at every image in
    `photos/`. Describe what each whiteboard photo shows (boxes, arrows, lists)
    and fold that in. For every `whiteboards/<slide>.excalidraw`, compare it
    with its `.seed.excalidraw` as `references/whiteboard.md` describes, and
@@ -186,15 +205,18 @@ so this isn't sharing.
 
 ## 4. Share
 
-Show the summary in chat, then ask once:
-- **Post to Linear:** add it to the card as a comment
-- **Copy as Markdown:** put `summary.md` on the clipboard (`pbcopy <` it on
-  macOS; otherwise give its path) so the owner can paste it wherever they like
-- **Keep it here:** do nothing more
+Show the summary in chat, then ask once: **Post to Linear** (as a card
+comment), **Copy as Markdown** (`pbcopy < summary.md` on macOS, else give its
+path) or **Keep it here**. List **Keep it here** first in live mode, **Post to
+Linear** first in async mode. Never post without an explicit yes. Once the
+owner has chosen, the skill is done.
 
-In live mode, list **Keep it here** first. In async mode, list **Post to
-Linear** first. Never post without an explicit yes. Once the owner has chosen,
-the skill is done.
+## Gotchas
+
+- In zsh, `"$ref:app/…"` reads `:a` as a modifier on `$ref`. Write
+  `"${ref}:app/…"`.
+- Each side of a `compare` gets half the column, so keep about three boxes
+  across per layer per side, or it fails `diagramCheck()`.
 
 If someone wants to share the notes before the summary exists, the
 presenter's wrap-up screen has its own **Copy as Markdown** button.

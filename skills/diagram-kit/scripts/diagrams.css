@@ -49,9 +49,9 @@
 .dsvg.tracing .de.lit.changed,.dsvg.tracing .dmsgg.lit .de.changed{stroke:var(--warn)}
 .dbody{position:relative}
 .dhover{position:absolute;left:0;bottom:0;max-width:100%;box-sizing:border-box;padding:6px 10px;font:13.5px/1.35 var(--sans);color:var(--ink-2);
-  background:color-mix(in srgb,var(--paper) 92%,transparent);border:1px solid var(--rule);border-radius:4px;opacity:0;transform:translateY(4px);
-  transition:opacity .15s,transform .15s;pointer-events:none}
-.dhover.on{opacity:1;transform:none}
+  background:color-mix(in srgb,var(--paper) 92%,transparent);border:1px solid var(--rule);border-radius:4px;opacity:0;
+  transition:opacity .15s;pointer-events:none}
+.dhover.on{opacity:1}
 .dhover b{color:var(--ink);font-weight:600}
 .dsvg .dn,.dsvg .dmsgg{transition:opacity .2s}
 .dsvg .dn,.dsvg g[data-from]{transition:opacity .2s}
