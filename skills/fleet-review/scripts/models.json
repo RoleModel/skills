@@ -17,6 +17,10 @@
       "standard": ["gpt-6.1-terra", "high", "Terra"],
       "orchestrator": ["gpt-6.2-sol", "high", "Sol"],
       "second-opinion": ["gpt-6-astra", "medium", "Astra"]
+    },
+    "prices": {
+      "gpt-6.1-terra": { "input": 1, "cached_input": 0.05, "output": 5 },
+      "gpt-6.2-sol": { "input": 2, "cached_input": 0.1, "output": 10 }
     }
   }
 }

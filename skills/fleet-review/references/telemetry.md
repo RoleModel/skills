@@ -12,13 +12,13 @@ One `run` record when a run ends, whether it finished, was partial, failed or wa
 - **Who and where:** short SHA-256 hashes of the Git email and the `origin` URL. These group runs by person and repo without naming them.
 - **Options:** lead and second provider, source (`pr`, `linked_pr`, `base` or `branch`), whether Linear context, `--include-fixes`, `resume`, `--roles` or `--model-map` were used.
 - **Diff shape:** file count, lines added and removed, untracked files, a count per file extension, and whether the diff touches UI, migrations, tests or dependency manifests.
-- **Tokens:** uncached input, cache writes, cache reads and output, as totals, per provider and per stage. Claude also reports its list-price cost. Stages reused by `resume` count zero.
+- **Tokens:** uncached input, cache writes, cache reads and output, as totals, per provider and per stage. Claude reports its list-price cost for each turn. An estimated cost adds other providers' tokens at the list prices in the model map, and tokens of models with no price there are counted as unpriced. Stages reused by `resume` count zero.
 - **Stages:** each stage's provider, model, effort class, status and seconds. Reviewer roles also report how many findings they raised and where each one ended up.
 - **Funnel:** raw findings, groups, and how many groups were confirmed, needed a look, were behavior notes, quick tidies, already raised or dropped, plus severity per bucket and quick fixes applied.
-- **Checks:** code checks, browser checks, second opinions, and cross-check outcomes.
+- **Checks:** code checks, browser checks, second opinions, and cross-check outcomes, including whether each settled dispute went the cross-check's way or the lead's.
 - **Failures:** failed stages and providers that hit a usage limit.
 
-One `mark` record each time the agent runs `mark`, with the action (`posted` or `fixed`) and each finding ID's bucket, severity and originating roles.
+One `mark` record each time the agent runs `mark`, with the action (`posted`, `fixed` or `dismissed`) and each finding ID's bucket, severity and originating roles.
 
 Never sent: code, diff content, file paths, branch or ref names, finding text, PR or Linear content, or names.
 

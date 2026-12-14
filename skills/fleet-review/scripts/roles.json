@@ -15,8 +15,8 @@
     { "id": "data", "name": "Data & migrations", "brief": "schema changes, data integrity, reversibility, backfills, locking on large tables" },
     { "id": "api", "name": "API contract", "brief": "breaking changes to endpoints, payloads, or public interfaces; backward compatibility" },
     { "id": "jobs", "name": "Background jobs & concurrency", "brief": "idempotency, retries, race conditions, transaction boundaries" },
-    { "id": "tests", "name": "Test quality", "brief": "missing coverage for new behavior, brittle or tautological tests" },
+    { "id": "tests", "name": "Test quality", "brief": "a plausible regression in code this diff adds or changes that every test would still pass: name the regression and why the tests miss it. Also brittle or tautological tests in the diff. Skip gaps the diff didn't create, defensive fallbacks no supported input reaches, code already exercised through other specs, and type-only or mechanical refactors. Report one finding per gap, not each untested input." },
     { "id": "deps", "name": "Dependencies", "brief": "new or upgraded packages, licensing, necessity" },
-    { "id": "unique", "name": "Unique reviewer", "brief": "anything the change does that no other role covers (config, build/deploy, feature flags, logging, docs). Skip if every part fits another role. Pass it the full role list if spawned.", "needsRoleList": true }
+    { "id": "unique", "name": "Unique reviewer", "brief": "the parts of the change that no selected role covers, such as config, build and deploy, feature flags, logging or docs", "uncoveredOnly": true }
   ]
 }
