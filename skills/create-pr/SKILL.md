@@ -4,7 +4,7 @@ description: >
   Opens pull requests with a consistent description format and assignment. Use when the user asks to open, create, file, or draft a PR or pull request, push a branch for review, or write a PR description.
 metadata:
   author: rolemodelsoftware
-  version: "2.0"
+  version: "2.1"
   triggers: "open a PR, create a PR, file a PR, draft a PR, pull request, PR description, write the PR body, update the PR description, push this for review, put this up for review, ready for review"
 allowed-tools: Bash(git status:*), Bash(git fetch:*), Bash(git log:*), Bash(git diff:*), Bash(git branch:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(ls:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr view:*), Bash(gh pr list:*), Bash(gh api user:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git rev-parse:*), Bash(gh stack link:*), Bash(gh stack --help:*), Read, Write
 ---
@@ -37,7 +37,7 @@ Three dots — two compares against the base's current tip and misdescribes the 
 
 When the branch or commits carry a ticket ID and a tracker tool is available (Linear, Jira), read the ticket — it is the best source for **Why**.
 
-When the diff changes the UI, settle **Screenshots** now (see below) so the first draft includes them.
+When the diff is user-facing, settle **Screenshots** now (see below) so the first draft includes them.
 
 ## Confirm before acting
 
@@ -86,12 +86,11 @@ A repo PR template sets the shape. Otherwise use **Why**, **What Changed**, **Po
 
 - **What Changed**: every box checked — each line is done work.
 - **Post-merge**: work someone must do after merging (a backfill, a config change). Boxes unchecked; one line each saying what to run and what stays broken until it runs.
-- **Screenshots**: when the diff changes the UI, ask the user which applies:
+- **Screenshots**: required when the diff is user-facing — views, UI, copy, or a visualizer or canvas. Ask the user which applies:
   1. **You take them** — the repo's documented method if its docs describe one, else a browser tool, simulator, or dev server. Record the screen too when the change is motion or a multi-step flow a still can't show, and make sure the cursor shows in it. Save to the scratchpad, keep credentials and customer data out of frame, and view each image before attaching; one that looks wrong is a bug to fix, not a shot to retake.
-  2. **They take them** — leave the heading and subheadings empty, and say so with the URL.
-  3. **None** — omit the section.
+  2. **They take them** — leave the heading and subheadings empty, and say so with the URL; the PR isn't ready for review until they're attached.
 
-  No UI change means omit it without asking. A template instruction to keep the heading wins: write `N/A — no UI changes` under it.
+  Never omit the section for a user-facing change. No user-facing change means omit it without asking. A template instruction to keep the heading wins: write `N/A — no UI changes` under it.
 
 Reference each image by path (`![Invite list](<scratchpad>/invite.png)`) and pass the same path to `--attach`; `gh` (2.99.0+) uploads it and rewrites the reference. If an upload fails, the PR still opens — tell the user which are missing. Videos render as a player and take no alt text, so write one line under **Screenshots** saying what each recording shows.
 
