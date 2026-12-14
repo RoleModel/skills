@@ -33,14 +33,14 @@ export function resolveModels(file, selected, lead) {
   const pick = (tier, candidates) => {
     const option = candidates.find(([, provider]) => provider.tiers?.[tier]);
     if (!option) return null;
-    const [provider, { command, driver, tiers }] = option;
+    const [provider, { command, driver, tiers, prices }] = option;
     const choice = tiers[tier];
     if (!['claude', 'codex', 'agy', 'json'].includes(driver) || !Array.isArray(choice) ||
       choice.length !== 3 || choice.some((value) => typeof value !== 'string' || !value)) {
       throw new Error(`Invalid ${tier} model configuration for ${provider}.`);
     }
     const [model, effort, name] = choice;
-    return { provider, driver, command, model, effort, label: `${name} · ${effort}` };
+    return { provider, driver, command, model, effort, label: `${name} · ${effort}`, price: prices?.[model] ?? null };
   };
   const models = Object.fromEntries(['focused', 'standard', 'orchestrator', 'second-opinion'].map((tier) => {
     const cfg = pick(tier, ranked);

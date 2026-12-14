@@ -51,7 +51,17 @@ export function usageFrom(driver, ev) {
   return null;
 }
 
-const TOKEN_KEYS = ['input', 'cache_write', 'cache_read', 'output', 'cost_usd'];
+// cost_usd is what Claude reports. cost_estimated_usd adds the list price of other providers' tokens
+// from the model map's prices, and unpriced counts tokens of models with no price there.
+const TOKEN_KEYS = ['input', 'cache_write', 'cache_read', 'output', 'cost_usd', 'cost_estimated_usd', 'unpriced'];
+
+export function priceUsage(cfg, usage) {
+  if (cfg.driver === 'claude') return { ...usage, cost_estimated_usd: usage.cost_usd, unpriced: 0 };
+  const p = cfg.price;
+  if (!p) return { ...usage, cost_estimated_usd: 0, unpriced: total(usage) };
+  const cost = ((usage.input + usage.cache_write) * p.input + usage.cache_read * (p.cached_input ?? p.input) + usage.output * p.output) / 1e6;
+  return { ...usage, cost_estimated_usd: cost, unpriced: 0 };
+}
 
 export function addUsage(into, usage) {
   const sum = into || Object.fromEntries(TOKEN_KEYS.map((k) => [k, 0]));
@@ -141,7 +151,8 @@ export function runPayload(state, { skillDir, quotaProviders = [] }) {
     const key = STATUS_KEYS[a.status] || 'other';
     (outcomes[a.role] ||= {})[key] = (outcomes[a.role][key] || 0) + 1;
   }
-  const stages = Object.values(state.nodes).filter((n) => n.kind !== 'input' && n.kind !== 'final' && n.status !== 'pending').map((n) => ({
+  // `astra` only groups the check stages, which report their own time and tokens.
+  const stages = Object.values(state.nodes).filter((n) => n.kind !== 'input' && n.kind !== 'final' && n.id !== 'astra' && n.status !== 'pending').map((n) => ({
     id: n.id, kind: n.kind, status: n.status, cached: Boolean(n.cached), provider: n.provider || null, model: n.model || null,
     tier: n.triage?.tier ?? null, side: n.triage?.side ?? null,
     seconds: n.startedAt && n.finishedAt && !n.cached ? Math.round((n.finishedAt - n.startedAt) / 1000) : null,
@@ -185,12 +196,15 @@ export function runPayload(state, { skillDir, quotaProviders = [] }) {
     tokens_total: total(usage), tokens_input: usage?.input ?? 0, tokens_cache_write: usage?.cache_write ?? 0,
     tokens_cache_read: usage?.cache_read ?? 0, tokens_output: usage?.output ?? 0,
     cost_usd: usage ? Math.round(usage.cost_usd * 100) / 100 : 0,
+    cost_estimated_usd: usage ? Math.round(usage.cost_estimated_usd * 100) / 100 : 0, tokens_unpriced: usage?.unpriced ?? 0,
     findings_raw: (state.findings || []).length, findings_grouped: groups.length + (state.fixes || []).length,
     confirmed: count('confirmed'), needs_look: count('needs_look'), behavior_notes: count('behavior_note'),
     tidies: count('tidy'), already_raised: count('already_raised'), dropped: count('dropped'),
     auto_fixed: (state.fixes || []).length,
     checks_code: checks('Code verification'), checks_browser: checks('Browser verification'), second_opinions: checks('Second opinion'),
     cross_agreed: cross('agreed'), cross_settled: cross('settled'), cross_escalated: cross('escalated'),
+    settled_for_cross: groups.filter((g) => g.settledFor === 'cross').length,
+    settled_for_lead: groups.filter((g) => g.settledFor === 'lead').length,
     stages_failed: stages.filter((s) => s.status === 'failed').length, quota_hit: quotaProviders.join(','),
   };
   return { kind: 'run', schema: SCHEMA, row, detail: { extensions: shape.extensions, tokens_by_provider: byProvider, severity, stages } };
