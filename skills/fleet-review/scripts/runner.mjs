@@ -832,8 +832,9 @@ async function runTriage(roles, checkpoints) {
     d.reviewer = reviewerFor(d.tier, d.side).label;
   }
   // A role that covers what no other role does reviews only the parts triage listed as uncovered.
+  // Without a plan it keeps the default above and reviews the whole diff.
   const uncovered = (plan?.uncovered || []).filter((part) => typeof part === 'string' && part.trim());
-  for (const r of roles.conditional.filter((role) => role.uncoveredOnly)) {
+  for (const r of Array.isArray(plan?.uncovered) ? roles.conditional.filter((role) => role.uncoveredOnly) : []) {
     Object.assign(out[r.id], { uncovered, applies: uncovered.length > 0,
       reason: uncovered.length ? `Covers ${uncovered.length} part${uncovered.length === 1 ? '' : 's'} no other role does.` : 'Every part of the diff fits another selected role.' });
   }
@@ -1484,6 +1485,8 @@ async function start(previous) {
       customRoles: Boolean(file) || Boolean(saved?.customRoles),
       customModels: selection.modelMap !== path.join(SCRIPT_DIR, 'models.json'),
       telemetry: telemetryOn(saved?.telemetry), telemetryId: newTelemetryId(),
+      // Reused stages keep their Claude sessions, so later turns subtract the same running totals.
+      sessionCosts: structuredClone(saved?.sessionCosts ?? {}),
       startedAt: Date.now(), finishedAt: null, phase: 'starting', url: null, roster: null,
     },
     roles: { core: roles.core.map((r) => r.id), conditional: roles.conditional.map((r) => r.id) },
