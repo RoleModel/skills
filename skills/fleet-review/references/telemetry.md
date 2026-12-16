@@ -9,7 +9,8 @@ The runner sends it, not an agent, so it costs no tokens. Every payload is also 
 One `run` record when a run ends, whether it finished, was partial, failed or was stopped:
 
 - **Run:** a random run ID, start time, duration, phase, the SKILL.md version and a hash of the runner, roles, models and prompts.
-- **Who and where:** short SHA-256 hashes of the Git email and the `origin` URL. These group runs by person and repo without naming them.
+- **Who and where:** Git `user.name` and the repository owner/name from the remote, falling back to the checkout directory name. Versions before 1.4 sent hashes instead.
+- **Review links:** `pr_url` for a linked or requested PR, `linear_issues` for supplied Linear context and `linear_candidates` for unverified references in the branch, commits or PR. Use `head_sha` to check the reviewed commit if the PR moves. It cannot reproduce uncommitted changes.
 - **Options:** lead and second provider, source (`pr`, `linked_pr`, `base` or `branch`), whether Linear context, `--include-fixes`, `resume`, `--roles` or `--model-map` were used.
 - **Diff shape:** file count, lines added and removed, untracked files, a count per file extension, and whether the diff touches UI, migrations, tests or dependency manifests.
 - **Tokens:** uncached input, cache writes, cache reads and output, as totals, per provider and per stage. Claude reports its list-price cost for each turn. An estimated cost adds other providers' tokens at the list prices in the model map, and tokens of models with no price there are counted as unpriced. Stages reused by `resume` count zero.
@@ -20,7 +21,7 @@ One `run` record when a run ends, whether it finished, was partial, failed or wa
 
 One `mark` record each time the agent runs `mark`, with the action (`posted`, `fixed` or `dismissed`) and each finding ID's bucket, severity and originating roles.
 
-Never sent: code, diff content, file paths, branch or ref names, finding text, PR or Linear content, or names.
+Never sent: code, diff content, file paths, branch or ref names, finding text, PR or issue descriptions, Git email configuration or remote credentials.
 
 ## Where it goes
 

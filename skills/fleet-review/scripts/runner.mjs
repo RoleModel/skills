@@ -29,6 +29,8 @@ const CONDITIONAL_TIERS = ['focused', 'standard'];
 const CHECK_TIERS = [...CONDITIONAL_TIERS, 'orchestrator', 'second-opinion'];
 const MIN = 60_000;
 const TIMEOUTS = { triage: 15 * MIN, role: 30 * MIN, validator: 45 * MIN, capture: 10 * MIN, final: 15 * MIN };
+const EXIT_GRACE_MS = 30_000; // allow cleanup and session persistence after the terminal result
+const TERM_GRACE_MS = 5000;
 const KEEP_ALIVE_MS = 120 * MIN; // keep the live view up this long after the run ends
 const PORTS = Array.from({ length: 20 }, (_, i) => 4517 + i);
 const ACTIVITY_CAP = 60;
@@ -592,6 +594,9 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
       if (!resume) for (const d of addDirs) args.push('--add-dir', d);
       args.push('-');
     } else if (cfg.driver === 'agy') {
+      // A denied shell command can end a headless turn without a verdict.
+      prompt = 'Use native file and search tools for inspection instead of shell commands. ' +
+        'If access is denied, skip that command and return the required JSON using available evidence.\n\n' + prompt;
       // agy reads the prompt as a stream-json `user` event on stdin. A bare --print would take the
       // next flag as its prompt, so it goes last with an empty value.
       args = ['--model', cfg.model, '--effort', cfg.effort, '--input-format', 'stream-json', '--output-format', 'stream-json',
@@ -620,6 +625,23 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     let agyText = '';
     let finished = false;
 
+    // A CLI can stay open after its answer, for example while an app server it started still runs.
+    // Stop it then, so the stage doesn't wait for its timeout.
+    const stopAfterAnswer = () => {
+      setTimeout(() => {
+        if (finished) return;
+        child.kill('SIGTERM');
+        setTimeout(() => {
+          if (finished) return;
+          child.kill('SIGKILL');
+          // A leftover grandchild can hold these pipes open, which would keep `close` from firing.
+          child.stdout.destroy();
+          child.stderr.destroy();
+          done(0);
+        }, TERM_GRACE_MS).unref();
+      }, EXIT_GRACE_MS).unref();
+    };
+
     const handle = (line) => {
       let ev;
       try { ev = JSON.parse(line); } catch { return; }
@@ -645,8 +667,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
             agyText = '';
           }
         } else if (ev.event === 'result') {
-          // Each spawn is one turn. agy can wait on background work after its result, so stop it.
-          setTimeout(() => child.kill('SIGTERM'), 5000).unref();
+          stopAfterAnswer(); // each spawn is one turn
           const r = ev.result || {};
           sessionId = r.conversation_id || sessionId;
           if (r.structured_output) output = r.structured_output;
@@ -661,6 +682,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
             else if (c.type === 'text' && c.text?.trim()) activity(node, c.text);
           }
         } else if (ev.type === 'result') {
+          stopAfterAnswer();
           if (ev.structured_output) output = ev.structured_output;
           else if (ev.is_error) error = String(ev.result || ev.subtype || 'Agent error');
           else { try { output = JSON.parse(ev.result); } catch { error = NO_OUTPUT; } }
@@ -758,7 +780,8 @@ function orchestratorSession() {
 
 async function runStage(node, cfg, prompt, schema, checkpoints, options, context = null) {
   const key = checkpointKey([cfg, schema, prompt.replaceAll(runDir, '{{runDir}}'), context]);
-  const cached = checkpoints(node.id).find((old) => old.inputKey === key && old.output);
+  const complete = (output) => output && (!options.complete || options.complete(output));
+  const cached = checkpoints(node.id).find((old) => old.inputKey === key && complete(old.output));
   // A reused stage costs nothing this run, but keep any calls this run already made for it.
   if (cached) Object.assign(node, cached, { cached: true, calls: node.calls || [] });
   else {
@@ -773,12 +796,19 @@ async function runStage(node, cfg, prompt, schema, checkpoints, options, context
     // An agent can end its turn without the answer, for example after a denied command. When its
     // session can continue, ask once more for just the answer.
     const resumable = res.sessionId && (cfg.driver !== 'claude' || options.session);
-    if (!res.ok && res.error === NO_OUTPUT && resumable) {
-      activity(node, 'No answer returned. Asking the same session for it.');
+    if (resumable && (res.ok ? !complete(res.output) : res.error === NO_OUTPUT)) {
+      activity(node, 'Incomplete answer. Asking the same session for it.');
       node.error = null;
-      res = await runAgent(node, cfg, FORMAT_NUDGE, schema, { ...options, session: { resume: res.sessionId } });
+      const nudge = res.ok ? 'Return the complete set of reviews, one per group ID, in the required JSON format.' : FORMAT_NUDGE;
+      res = await runAgent(node, cfg, nudge, schema, { ...options, session: { resume: res.sessionId } });
     }
     if (!res.ok) return null;
+    if (!complete(res.output)) {
+      node.status = 'failed';
+      node.error = 'Cross-check did not return one review per group.';
+      save();
+      return null;
+    }
     node.inputKey = key;
     node.output = res.output;
     node.sessionId = res.sessionId || null;
@@ -1135,6 +1165,11 @@ async function crossCheck(groups, checkpoints) {
     node.reason = 'Only one provider is available.';
     return 'Cross-check skipped: only one provider is available.';
   }
+  if (!groups.length) {
+    node.status = 'skipped';
+    node.reason = 'No verdicts to cross-check.';
+    return node.reason;
+  }
   const evidenceDir = path.join(runDir, 'evidence', 'cross');
   const scratchDir = path.join(runDir, 'scratch', 'cross');
   fs.mkdirSync(evidenceDir, { recursive: true });
@@ -1143,7 +1178,9 @@ async function crossCheck(groups, checkpoints) {
     ({ id, title, location, severity, verdict: action, reason, evidence_files }));
   const prompt = fill(readPrompt('crosscheck'), { ...baseVars(), scratchDir, evidenceDir, groupsJson: JSON.stringify(input) });
   const out = await runStage(node, models.cross, prompt, crossSchema(groups.map((g) => g.id)), checkpoints,
-    { timeout: TIMEOUTS.validator, addDirs: [runDir, scratchDir, evidenceDir], access: 'evidence' });
+    { timeout: TIMEOUTS.validator, addDirs: [runDir, scratchDir, evidenceDir], access: 'evidence',
+      complete: ({ reviews }) => Array.isArray(reviews) && reviews.length === groups.length &&
+        groups.every((g) => reviews.some((r) => r?.id === g.id)) });
   if (!out) return 'Cross-check unavailable: ' + (node.error || 'no result') + ' The report uses the orchestrator\'s verdicts.';
   const reviews = new Map((out.reviews ?? []).map((r) => [r.id, r]));
   const disputed = [];
@@ -1481,6 +1518,7 @@ async function start(previous) {
       files: d.files, insertions: d.insertions, deletions: d.deletions, untracked: d.untracked,
       rolesConfig: roles, resumedFrom: previous?.runDir ?? null, context, ...selection,
       includeFixes: process.argv.includes('--include-fixes') || Boolean(saved?.includeFixes),
+      linearCandidates: linearReferences(context, d),
       source: saved?.source ?? (arg('--pr') ? 'pr' : arg('--base') ? 'base' : context.pullRequest ? 'linked_pr' : 'branch'),
       customRoles: Boolean(file) || Boolean(saved?.customRoles),
       customModels: selection.modelMap !== path.join(SCRIPT_DIR, 'models.json'),
@@ -1602,6 +1640,7 @@ function preflight() {
   console.log(`Review orchestrator: ${models.orchestrator.label} via ${models.orchestrator.provider}`);
   if (models.partner) console.log(`Shared reviewers: ${models.partner.focused.label} or ${models.partner.standard.label} via ${models.partner.provider}`);
   console.log(models.cross ? `Cross-check: ${models.cross.label} via ${models.cross.provider}` : 'Cross-check: skipped, only one provider is available');
+  console.log(telemetryNotice(telemetryOn()));
   if (context.pullRequest) console.log(`Pull request: ${context.pullRequest.url}`);
   const issues = linearReferences(context, d);
   if (issues.length) console.log(`Possible Linear issues: ${issues.join(', ')}`);

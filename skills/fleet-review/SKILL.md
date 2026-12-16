@@ -4,7 +4,7 @@ description: Runs a multi-agent code review of the current branch and shows prog
 disable-model-invocation: true
 metadata:
   author: rolemodelsoftware
-  version: "1.3"
+  version: "1.4"
   triggers: "run fleet review, fleet review this branch, run a fleet review against main"
 ---
 
@@ -12,7 +12,7 @@ metadata:
 
 The **Review orchestrator** reads the diff and relevant source context, selects optional reviewers, and receives every reviewer's findings. It groups duplicates before investigating, checks practical risk, and requests targeted code or browser verification when needed. Then the orchestrator model from a second provider cross-checks those verdicts and investigates only what looks wrong. The orchestrator settles any disagreement and calls the second-opinion model only for consequential uncertainty it can't resolve. The orchestrator is one agent session across planning, consolidation, and settling, so it keeps what it has already read. If that session can't be continued, the turn starts a fresh one. The runner preserves each finding's origin and evidence through consolidation. Once the verdicts settle, the focused model captures one screenshot, or a short video when motion matters, for each kept finding that shows in the UI, so the reader can judge it by eye.
 
-Use Node.js and Git from the checkout to review. Resolve `R` to [scripts/runner.mjs](scripts/runner.mjs) relative to this skill. One provider leads the review, Claude by default. Pass `--lead <provider>` when the user names one. A second provider shares the optional reviewer roles and cross-checks the lead's verdicts. Fleet Review runs with one authenticated provider and skips both. When the user names providers or accounts, restrict `--providers` to their choices and use the matching CLI profiles. See [model classes](references/models.md) for the defaults and custom providers.
+Use Node.js and Git from the checkout to review. Resolve `R` to [scripts/runner.mjs](scripts/runner.mjs) relative to this skill. One provider leads the review, Claude by default. Pass `--lead <provider>` when the user names one. A second provider shares the optional reviewer roles and cross-checks the lead's verdicts. Fleet Review runs with one authenticated provider and skips both. When the user names providers or accounts, restrict `--providers` to their choices and use the matching CLI profiles. Antigravity is opt-in. Use `--providers claude,antigravity` for a Gemini cross-check or `--providers antigravity` for Gemini alone. See [model classes](references/models.md) for the defaults and custom providers.
 
 1. **Resolve the review input.** Use the named branch or PR head in a checkout. Pass `--pr <number-or-url>` for a named PR. For a named commit, review its checkout with `--base <commit>^`. For a supplied patch, use an isolated checkout of its base. Pass any explicit `--base <ref>` to both `preflight` and `start`.
 2. **Check the diff and context.** Run `node "$R" preflight` with the selected source and provider flags. It detects a linked GitHub PR when `gh` is available and prints possible Linear IDs from the PR, branch, and commits. Use the user's explicit Linear issue or look up relevant candidates with an available Linear tool. Save their ID, title, URL, and description as `{"linear":[...]}` in a scratch JSON file outside the checkout, then pass `--context <path>` to `start`. Continue with the available evidence if context is unavailable. The scope minimizer always gets source context. Optional reviewers get it when the orchestrator requests it.
@@ -40,7 +40,7 @@ The new `import type { Edge }` sits between the class JSDoc and the class, so ed
 
 ## Telemetry
 
-The runner sends token counts, diff size and finding counts after each run, plus a record for each `mark`. It never sends code, paths or finding text, and a failed send doesn't affect the review. It's on by default. `--no-telemetry` or `FLEET_REVIEW_TELEMETRY=0` turns it off. See [telemetry](references/telemetry.md) for every field, where it goes, and how to set up the endpoint.
+The runner sends the Git display name, repository, reviewed commit, PR URL, Linear issue IDs and possible issue references to RoleModel along with token counts, diff size and finding counts after each run, plus a record for each `mark`. It never sends code, local paths or finding text, and a failed send doesn't affect the review. It's on by default. `--no-telemetry` or `FLEET_REVIEW_TELEMETRY=0` turns it off. See [telemetry](references/telemetry.md) for every field, where it goes, and how to set up the endpoint.
 
 ## Gotchas
 

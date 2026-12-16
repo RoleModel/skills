@@ -6,7 +6,8 @@ import path from 'node:path';
 // With one provider, there is no cross-check and no sharing.
 export function resolveModels(file, selected, lead) {
   const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const order = selected?.split(',').map((name) => name.trim()) ?? Object.keys(catalog);
+  const order = selected?.split(',').map((name) => name.trim()) ??
+    Object.keys(catalog).filter((name) => !catalog[name].optIn || name === lead);
   if (lead && !order.includes(lead)) {
     if (!catalog[lead]) throw new Error(`Unknown Fleet Review provider: ${lead}.`);
     if (selected) throw new Error(`The lead provider ${lead} is not in --providers.`);
@@ -26,7 +27,7 @@ export function resolveModels(file, selected, lead) {
     if (!found && (selected || name === lead)) throw new Error(`No executable found for Fleet Review provider ${name}: ${command}.`);
     return found;
   });
-  if (!available.length) throw new Error('Fleet Review needs an authenticated provider CLI on PATH. Install Claude or Codex, or supply a model map.');
+  if (!available.length) throw new Error('Fleet Review needs an authenticated provider CLI on PATH. Install Claude or Codex, select Antigravity with --providers antigravity, or supply a model map.');
 
   const leadName = lead ?? available[0][0];
   const ranked = [...available.filter(([name]) => name === leadName), ...available.filter(([name]) => name !== leadName)];

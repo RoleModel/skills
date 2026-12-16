@@ -3,12 +3,12 @@
     { "id": "bug", "name": "Bug hunter", "brief": "logic errors, wrong behavior, broken assumptions" },
     { "id": "edge", "name": "Edge case finder", "brief": "nil/empty/boundary inputs, concurrency, error paths, unhappy flows" },
     { "id": "pattern", "name": "Pattern follower", "brief": "places the change departs from how this codebase already does things" },
-    { "id": "scope", "name": "Scope minimizer", "brief": "anything that isn't needed for the change's goal, or could be split out or dropped" }
+    { "id": "scope", "name": "Scope minimizer", "brief": "code in the diff that the change's stated goal doesn't need: unrelated edits, unused options or abstractions, or parts that should ship separately. Say what to remove and why the goal still holds without it. Skip tests, docs and refactors the change relies on, and intentional behavior that serves the goal." }
   ],
   "conditional": [
     { "id": "security", "name": "Security", "brief": "auth, permissions, injection, sensitive data, unsafe input handling, or changes to trust boundaries" },
     { "id": "perf", "name": "Performance auditor", "brief": "N+1 queries, unnecessary work, hot-path costs, memory" },
-    { "id": "tidy", "name": "Tidy code lover", "brief": "naming, dead code, duplication, readability" },
+    { "id": "tidy", "name": "Tidy code lover", "brief": "dead code, duplication, misleading names and hard-to-follow logic in code this diff adds or changes. Name the concrete edit and what it makes clearer. Skip formatting a linter enforces, equally good alternatives and code the diff didn't touch. Report a repeated pattern once." },
     { "id": "qa", "name": "QA tester", "brief": "tries to break it: happy/unhappy paths, all states, validation, double-submit, refresh/back, permissions, regressions. Include repro steps. Skip if the diff has no UI." },
     { "id": "ux", "name": "UX expert", "brief": "flow and friction, feedback, copy and error messages, accessibility (keyboard, focus, screen readers). Skip if the diff has no UI." },
     { "id": "visual", "name": "Visual reviewer", "brief": "layout breaks, overflow, alignment, responsive sizes, contrast, visual hierarchy, consistency with the design system. Skip if the diff has no visual changes." },
