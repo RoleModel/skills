@@ -2,12 +2,12 @@
 
 These matches are starting assignments. Select the lowest adequate class for the job.
 
-| Class | Job | Claude | Codex |
-| --- | --- | --- | --- |
-| Focused | Core roles on clear, simple diffs, conditional roles by default, verification, and autofix | Sonnet 5.5 medium | Terra medium |
-| Standard | Core roles when the scope is unclear, and roles or checks that need deep reasoning | Sonnet 5.5 high | Terra high |
-| Orchestrator | Plan the review, dedupe, decide what needs evidence, and cross-check another provider's verdicts | Opus 5.5 medium | Sol high |
-| Second opinion | Settle consequential uncertainty the orchestrator can't | Fable 5.2 medium | Astra medium |
+| Class | Job | Claude | Codex | Antigravity (opt-in) |
+| --- | --- | --- | --- | --- |
+| Focused | Core roles on clear, simple diffs, conditional roles by default, verification, and autofix | Sonnet 5.5 medium | Terra medium | Gemini 4 Neon medium |
+| Standard | Core roles when the scope is unclear, and roles or checks that need deep reasoning | Sonnet 5.5 high | Terra high | Gemini 4 Neon medium |
+| Orchestrator | Plan the review, dedupe, decide what needs evidence, and cross-check another provider's verdicts | Opus 5.5 medium | Sol high | Gemini 4 Neon high |
+| Second opinion | Settle consequential uncertainty the orchestrator can't | Fable 5.2 medium | Astra medium | Gemini 4 Neon xhigh |
 
 The lead provider runs every stage. It defaults to the first available provider in the order Claude, Codex. Pass `--lead codex` to put Codex in charge, for example to balance usage across accounts. When a second provider is available, it does two jobs. Its orchestrator model cross-checks the lead's verdicts. Core roles stay on the lead. Its focused and standard models take about half the conditional reviewer roles, in the class the orchestrator picks, so Terra medium stands in for Sonnet 5.5 medium. A role whose second-provider run fails is retried on the lead's reviewer. Use `--providers` with a comma-separated list to limit which providers can run. A single provider, such as `--providers claude`, skips the cross-check and runs every reviewer role itself. The runner uses the CLI profile already active in its environment.
 

@@ -29,7 +29,7 @@
     "driver": "agy",
     "tiers": {
       "focused": ["gemini-4-neon-medium", "medium", "Gemini 4 Neon"],
-      "standard": ["gemini-4-neon-high", "high", "Gemini 4 Neon"],
+      "standard": ["gemini-4-neon-medium", "medium", "Gemini 4 Neon"],
       "orchestrator": ["gemini-4-neon-high", "high", "Gemini 4 Neon"],
       "second-opinion": ["gemini-4-neon-xhigh", "xhigh", "Gemini 4 Neon"]
     }
