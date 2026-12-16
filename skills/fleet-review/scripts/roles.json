@@ -7,7 +7,7 @@
   ],
   "conditional": [
     { "id": "security", "name": "Security", "brief": "auth, permissions, injection, sensitive data, unsafe input handling, or changes to trust boundaries" },
-    { "id": "perf", "name": "Performance auditor", "brief": "a cost this diff adds that grows with data or traffic: N+1 queries, unbounded loads, repeated work on a hot path, or memory. Name what grows and the size it reaches in supported use. Skip one-off or fixed costs, small bounded collections and micro-optimizations." },
+    { "id": "perf", "name": "Performance auditor", "brief": "N+1 queries, unnecessary work, hot-path costs, memory" },
     { "id": "tidy", "name": "Tidy code lover", "brief": "dead code, duplication, misleading names and hard-to-follow logic in code this diff adds or changes. Name the concrete edit and what it makes clearer. Skip formatting a linter enforces, equally good alternatives and code the diff didn't touch. Report a repeated pattern once." },
     { "id": "qa", "name": "QA tester", "brief": "tries to break it: happy/unhappy paths, all states, validation, double-submit, refresh/back, permissions, regressions. Include repro steps. Skip if the diff has no UI." },
     { "id": "ux", "name": "UX expert", "brief": "flow and friction, feedback, copy and error messages, accessibility (keyboard, focus, screen readers). Skip if the diff has no UI." },
