@@ -65,6 +65,23 @@ function selectModels(saved) {
   return { modelMap: path.resolve(map), providers, lead, models: resolveModels(path.resolve(map), providers, lead) };
 }
 
+// The most reviewer roles that run at once, or null for no limit.
+function concurrencyLimit(saved) {
+  const value = arg('--concurrency');
+  if (value === null) return saved?.concurrency ?? null;
+  const limit = Number(value);
+  if (!Number.isInteger(limit) || limit < 1) throw new Error('--concurrency needs a whole number of 1 or more.');
+  return limit;
+}
+
+async function runLimited(items, limit, fn) {
+  const queue = [...items];
+  const lanes = Array.from({ length: Math.min(limit ?? queue.length, queue.length) }, async () => {
+    while (queue.length) await fn(queue.shift());
+  });
+  await Promise.all(lanes);
+}
+
 function fill(template, vars) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, k) => (k in vars ? String(vars[k]) : ''));
 }
@@ -1440,7 +1457,7 @@ async function pipeline(roles, previous) {
   state.run.roster = { core: roles.core.length, conditional: selected.length - roles.core.length, total: roster.length };
   state.run.phase = 'review';
   save(true);
-  await Promise.all(selected.map((r) => runRole(r, roles, decisions[r.id], checkpoints)));
+  await runLimited(selected, state.run.concurrency, (r) => runRole(r, roles, decisions[r.id], checkpoints));
 
   const findings = [];
   const attributor = makeAttributor();
@@ -1575,6 +1592,7 @@ async function start(previous) {
       files: d.files, insertions: d.insertions, deletions: d.deletions, untracked: d.untracked,
       rolesConfig: roles, resumedFrom: previous?.runDir ?? null, context, ...selection,
       includeFixes: process.argv.includes('--include-fixes') || Boolean(saved?.includeFixes),
+      concurrency: concurrencyLimit(saved),
       linearCandidates: linearReferences(context, d),
       source: saved?.source ?? (arg('--pr') ? 'pr' : arg('--base') ? 'base' : context.pullRequest ? 'linked_pr' : 'branch'),
       customRoles: Boolean(file) || Boolean(saved?.customRoles),
