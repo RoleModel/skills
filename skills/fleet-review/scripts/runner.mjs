@@ -536,6 +536,13 @@ function describeTool(name, input = {}) {
     case 'Glob': return `Glob ${input.pattern}`;
     case 'Bash': return `$ ${input.command}`;
     case 'StructuredOutput': return 'Reporting results';
+    // Pi's built-in tools.
+    case 'read': return `Read ${rel(input.path)}`;
+    case 'grep': return `Grep "${input.pattern}"${input.path ? ` in ${rel(input.path)}` : ''}`;
+    case 'find': return `Find ${input.pattern}`;
+    case 'ls': return `List ${rel(input.path) || '.'}`;
+    case 'bash': return `$ ${input.command}`;
+    case 'edit': case 'write': return `${name === 'edit' ? 'Edit' : 'Write'} ${rel(input.path)}`;
     default: return name;
   }
 }
@@ -608,6 +615,16 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
       if (allow.length) args.push('--settings', JSON.stringify({ permissions: { allow } }));
       if (resume) args.push('--conversation', resume);
       args.push('--print=');
+    } else if (cfg.driver === 'pi') {
+      // Pi has no sandbox, so its tool list is the only access control. It has no schema flag, so
+      // the prompt asks for the JSON and the runner parses the last answer.
+      const tools = access === 'read-only' ? 'read,grep,find,ls'
+        : access === 'evidence' ? 'read,grep,find,ls,bash' : 'read,grep,find,ls,bash,edit,write';
+      args = ['--mode', 'json', '--model', cfg.model, '--tools', tools, '--no-mcp', '--no-skills', '--no-prompt-templates'];
+      if (cfg.effort) args.push('--thinking', cfg.effort);
+      if (resume) args.push('--session', resume);
+      else if (!session) args.push('--no-session');
+      args.push(...cfg.args);
     } else {
       args = [];
     }
@@ -623,6 +640,8 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     let buf = '';
     let adapterOutput = '';
     let agyText = '';
+    let piText = null;
+    let piError = null;
     let finished = false;
 
     // A CLI can stay open after its answer, for example while an app server it started still runs.
@@ -674,6 +693,22 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
           else if (r.status !== 'SUCCESS') error = String(r.error || r.response || r.status || 'Agent error');
           else { try { output = JSON.parse(r.response); } catch { error = NO_OUTPUT; } }
         }
+      } else if (cfg.driver === 'pi') {
+        // A --no-session run reports an ID it doesn't save, so keep only a saved session's.
+        if (ev.type === 'session') sessionId = (session && ev.id) || sessionId;
+        else if (ev.type === 'tool_execution_start') activity(node, describeTool(ev.toolName, ev.args || {}));
+        else if (ev.type === 'agent_settled') stopAfterAnswer();
+        else if (ev.type === 'message_end' && ev.message?.role === 'assistant') {
+          // Pi retries failed turns, so keep the last answer and the last error and decide at exit.
+          const m = ev.message;
+          const text = (m.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
+          if (m.stopReason === 'error' || m.stopReason === 'aborted') piError = String(m.errorMessage || m.stopReason);
+          else if (text) {
+            piText = text;
+            piError = null;
+            if (!/^\s*(```|[{[])/.test(text)) activity(node, text);
+          }
+        }
       } else if (cfg.driver === 'claude') {
         if (ev.type === 'system' && ev.subtype === 'init') sessionId = ev.session_id || sessionId;
         if (ev.type === 'assistant' && ev.message?.content) {
@@ -714,7 +749,8 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     child.stdin.end(cfg.driver === 'json'
       ? JSON.stringify({ prompt, schema, model: cfg.model, effort: cfg.effort, access, addDirs, session }) + '\n'
       : cfg.driver === 'agy' ? JSON.stringify({ event: 'user', message: { role: 'user', content: prompt } }) + '\n'
-        : prompt);
+        : cfg.driver === 'pi' ? `${prompt}\n\nEnd your turn with only a JSON object that matches this JSON Schema, ` +
+          `with no other text:\n\n${JSON.stringify(schema)}\n` : prompt);
 
     const timer = setTimeout(() => {
       error = `Timed out after ${Math.round(timeout / MIN)} min`;
@@ -736,6 +772,10 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
           if (output && output.$session) { sessionId = output.$session; delete output.$session; }
         } catch { error = 'The provider adapter returned invalid JSON.'; }
       }
+      if (cfg.driver === 'pi' && !error) {
+        if (piText) output = parseAnswer(piText);
+        if (!output) error = piError || NO_OUTPUT;
+      }
       if (cfg.driver === 'codex' && !output && lastFile && fs.existsSync(lastFile)) {
         try { output = JSON.parse(fs.readFileSync(lastFile, 'utf8')); } catch { error = error || 'Could not parse the agent output'; }
       }
@@ -750,6 +790,18 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     child.on('close', done);
     child.on('error', (e) => { error = e.message; done(-1); });
   });
+}
+
+// A JSON answer, perhaps fenced or after a line of prose. Returns null when there is none.
+function parseAnswer(text) {
+  const body = text.match(/```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/)?.[1] ?? text;
+  for (const candidate of [body, body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1)]) {
+    try {
+      const value = JSON.parse(candidate);
+      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    } catch {}
+  }
+  return null;
 }
 
 // ---- pipeline -------------------------------------------------------------------------------

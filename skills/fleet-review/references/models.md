@@ -15,7 +15,32 @@ The lead provider runs every stage. It defaults to the first available provider 
 
 [models.json](../scripts/models.json) contains the executable defaults. Pass a different JSON file with `--model-map <file>` to adjust the models, efforts, provider order, or add a provider. Each entry has a `command`, a `driver` and a `tiers` object. A tier maps to `[model ID, effort, display name]`. An entry may cover only some classes when another selected provider covers the rest. An optional `prices` object maps a model ID to its list price in US dollars per million tokens, as `input`, `cached_input` and `output`. Telemetry uses it to estimate the cost of providers that don't report one, such as Codex; a model without a price counts as unpriced. The Codex prices come from third-party listings, not OpenAI's pricing page, so check them when the models change.
 
-The built-in CLI drivers are `claude`, `codex`, and `agy`. A provider with its own CLI can use the `json` driver with a trusted executable wrapper. The wrapper runs in the checkout, receives one JSON object on stdin with `prompt`, `schema`, `model`, `effort`, `access`, `addDirs`, and `session`, and returns a single schema-conforming JSON object on stdout. For orchestrator turns, `session` is `{"persist": true}` to start a resumable session or `{"resume": "<id>"}` to continue one. A wrapper that supports sessions adds `"$session": "<id>"` to its output. Without it, each turn starts fresh. Enforce the requested access mode in the wrapper. It is `read-only` for review, `evidence` for targeted verification, and `fix` for scoped edits in the isolated autofix checkout. Send errors to stderr and exit nonzero.
+The built-in CLI drivers are `claude`, `codex`, `agy`, and `pi`. A provider with its own CLI can use the `json` driver with a trusted executable wrapper. The wrapper runs in the checkout, receives one JSON object on stdin with `prompt`, `schema`, `model`, `effort`, `access`, `addDirs`, and `session`, and returns a single schema-conforming JSON object on stdout. For orchestrator turns, `session` is `{"persist": true}` to start a resumable session or `{"resume": "<id>"}` to continue one. A wrapper that supports sessions adds `"$session": "<id>"` to its output. Without it, each turn starts fresh. Enforce the requested access mode in the wrapper. It is `read-only` for review, `evidence` for targeted verification, and `fix` for scoped edits in the isolated autofix checkout. Send errors to stderr and exit nonzero.
+
+## Pi
+
+The `pi` driver runs [Pi](https://pi.dev), which reaches many model providers, including local ones. Pi isn't in the defaults because its models depend on how you set it up. Add an entry like this to a model map, with model IDs from `pi --list-models`, and pass `--providers claude,pi` or `--lead pi`. With `optIn`, Pi runs only when named there:
+
+```json
+"pi": {
+  "command": "pi",
+  "driver": "pi",
+  "tiers": {
+    "focused": ["openai/gpt-6.1-terra", "medium", "Terra"],
+    "standard": ["openai/gpt-6.1-terra", "high", "Terra"],
+    "orchestrator": ["openai/gpt-6.2-sol", "high", "Sol"],
+    "second-opinion": ["openai/gpt-6-astra", "medium", "Astra"]
+  },
+  "args": ["--no-extensions"],
+  "optIn": true
+}
+```
+
+The effort becomes Pi's `--thinking` level. Optional `args` go on every Pi command, for example `--no-extensions`, or an extension's own flags. Leave extensions on when one of them supplies the model. Usage comes from Pi, priced from Pi's catalog unless the entry has `prices`.
+
+- Pi has no sandbox, so its tool list is the only access control. Review turns get `read`, `grep`, `find`, and `ls`. Verification and capture turns add `bash`, and autofix adds `edit` and `write`.
+- Pi has no structured-output flag. The runner adds the JSON Schema to the prompt and parses the last answer, so a model that strays from the format fails the stage, and the orchestrator is asked once more.
+- Pi loads `AGENTS.md` and `CLAUDE.md` from the checkout, and the orchestrator's sessions appear in `pi --resume` for that checkout.
 
 ## Antigravity (opt-in)
 

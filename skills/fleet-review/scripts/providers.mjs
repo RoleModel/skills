@@ -27,21 +27,22 @@ export function resolveModels(file, selected, lead) {
     if (!found && (selected || name === lead)) throw new Error(`No executable found for Fleet Review provider ${name}: ${command}.`);
     return found;
   });
-  if (!available.length) throw new Error('Fleet Review needs an authenticated provider CLI on PATH. Install Claude or Codex, select Antigravity with --providers antigravity, or supply a model map.');
+  if (!available.length) throw new Error('Fleet Review needs an authenticated provider CLI on PATH. Install Claude or Codex, select Antigravity with --providers antigravity, or supply a model map for another provider such as Pi.');
 
   const leadName = lead ?? available[0][0];
   const ranked = [...available.filter(([name]) => name === leadName), ...available.filter(([name]) => name !== leadName)];
   const pick = (tier, candidates) => {
     const option = candidates.find(([, provider]) => provider.tiers?.[tier]);
     if (!option) return null;
-    const [provider, { command, driver, tiers, prices }] = option;
+    const [provider, { command, driver, tiers, prices, args = [] }] = option;
     const choice = tiers[tier];
-    if (!['claude', 'codex', 'agy', 'json'].includes(driver) || !Array.isArray(choice) ||
+    if (!['claude', 'codex', 'agy', 'pi', 'json'].includes(driver) || !Array.isArray(choice) ||
       choice.length !== 3 || choice.some((value) => typeof value !== 'string' || !value)) {
       throw new Error(`Invalid ${tier} model configuration for ${provider}.`);
     }
+    if (!Array.isArray(args) || args.some((value) => typeof value !== 'string')) throw new Error(`Invalid args for ${provider}.`);
     const [model, effort, name] = choice;
-    return { provider, driver, command, model, effort, label: `${name} · ${effort}`, price: prices?.[model] ?? null };
+    return { provider, driver, command, args, model, effort, label: `${name} · ${effort}`, price: prices?.[model] ?? null };
   };
   const models = Object.fromEntries(['focused', 'standard', 'orchestrator', 'second-opinion'].map((tier) => {
     const cfg = pick(tier, ranked);
