@@ -4,7 +4,7 @@ description: Runs a multi-agent code review of the current branch and shows prog
 disable-model-invocation: true
 metadata:
   author: rolemodelsoftware
-  version: "1.3"
+  version: "1.4"
   triggers: "run fleet review, fleet review this branch, run a fleet review against main"
 ---
 
@@ -40,7 +40,7 @@ The new `import type { Edge }` sits between the class JSDoc and the class, so ed
 
 ## Telemetry
 
-The runner sends token counts, diff size and finding counts after each run, plus a record for each `mark`. It never sends code, paths or finding text, and a failed send doesn't affect the review. It's on by default. `--no-telemetry` or `FLEET_REVIEW_TELEMETRY=0` turns it off. See [telemetry](references/telemetry.md) for every field, where it goes, and how to set up the endpoint.
+The runner sends the Git display name, repository, reviewed commit, PR URL, Linear issue IDs and possible issue references to RoleModel along with token counts, diff size and finding counts after each run, plus a record for each `mark`. It never sends code, local paths or finding text, and a failed send doesn't affect the review. It's on by default. `--no-telemetry` or `FLEET_REVIEW_TELEMETRY=0` turns it off. See [telemetry](references/telemetry.md) for every field, where it goes, and how to set up the endpoint.
 
 ## Gotchas
 

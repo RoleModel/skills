@@ -1481,6 +1481,7 @@ async function start(previous) {
       files: d.files, insertions: d.insertions, deletions: d.deletions, untracked: d.untracked,
       rolesConfig: roles, resumedFrom: previous?.runDir ?? null, context, ...selection,
       includeFixes: process.argv.includes('--include-fixes') || Boolean(saved?.includeFixes),
+      linearCandidates: linearReferences(context, d),
       source: saved?.source ?? (arg('--pr') ? 'pr' : arg('--base') ? 'base' : context.pullRequest ? 'linked_pr' : 'branch'),
       customRoles: Boolean(file) || Boolean(saved?.customRoles),
       customModels: selection.modelMap !== path.join(SCRIPT_DIR, 'models.json'),
@@ -1602,6 +1603,7 @@ function preflight() {
   console.log(`Review orchestrator: ${models.orchestrator.label} via ${models.orchestrator.provider}`);
   if (models.partner) console.log(`Shared reviewers: ${models.partner.focused.label} or ${models.partner.standard.label} via ${models.partner.provider}`);
   console.log(models.cross ? `Cross-check: ${models.cross.label} via ${models.cross.provider}` : 'Cross-check: skipped, only one provider is available');
+  console.log(telemetryNotice(telemetryOn()));
   if (context.pullRequest) console.log(`Pull request: ${context.pullRequest.url}`);
   const issues = linearReferences(context, d);
   if (issues.length) console.log(`Possible Linear issues: ${issues.join(', ')}`);

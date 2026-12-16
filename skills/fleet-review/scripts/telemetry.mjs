@@ -1,4 +1,4 @@
-// Usage telemetry: counts and sizes only, never code, paths, or finding text. It is on by default.
+// Usage telemetry: review context and counts, never code, local paths, or finding text. It is on by default.
 // --no-telemetry or FLEET_REVIEW_TELEMETRY=0 turns it off. Every payload is also appended to the
 // run's telemetry.jsonl, so anyone can see what was sent.
 
@@ -24,7 +24,7 @@ function endpoint() {
 
 export function telemetryNotice(on) {
   if (!on) return 'Telemetry: off.';
-  return 'Telemetry: on. Sends token counts, diff size and finding counts, never code or text. ' +
+  return 'Telemetry: on. Sends Git name, repository, commit, PR URL, Linear IDs and usage to RoleModel. ' +
     'Turn off with --no-telemetry or FLEET_REVIEW_TELEMETRY=0.';
 }
 
@@ -79,8 +79,19 @@ function total(usage) {
   return usage ? usage.input + usage.cache_write + usage.cache_read + usage.output : 0;
 }
 
-function hash(value, length = 12) {
-  return value ? createHash('sha256').update(String(value)).digest('hex').slice(0, length) : '';
+function repository(repo) {
+  const origin = quiet('git', ['remote', 'get-url', 'origin'], repo);
+  // Remote URLs can include credentials. Keep only the owner and project.
+  const remote = origin.split(/[?#]/)[0].replace(/\/+$/, '').replace(/\.git$/i, '');
+  const parts = remote.match(/^(?:[a-z]+:\/\/[^/]+\/|(?:[^/@]+@)?[\w.-]+:)([\w./-]+)$/i);
+  return parts ? parts[1].split('/').slice(-2).join('/') : path.basename(repo);
+}
+
+function linearIssues(context) {
+  const issues = (context?.linear || []).flatMap((issue) => [
+    issue.id, issue.url?.match(/\/issue\/([A-Z][A-Z0-9]{1,9}-\d+)\b/i)?.[1],
+  ]).filter((id) => /^[A-Z][A-Z0-9]{1,9}-\d+$/i.test(id));
+  return [...new Set(issues.map((id) => id.toUpperCase()))].join(', ');
 }
 
 function quiet(command, args, cwd) {
@@ -183,8 +194,9 @@ export function runPayload(state, { skillDir, quotaProviders = [] }) {
   const row = {
     run_id: r.telemetryId, started_at: new Date(r.startedAt).toISOString(),
     duration_s: r.finishedAt ? Math.round((r.finishedAt - r.startedAt) / 1000) : null,
-    phase: r.phase, user: hash(quiet('git', ['config', 'user.email'], r.repo).toLowerCase()),
-    repo: hash(quiet('git', ['remote', 'get-url', 'origin'], r.repo).replace(/\.git$/, '').toLowerCase() || path.basename(r.repo)),
+    phase: r.phase, user: quiet('git', ['config', 'user.name'], r.repo), repo: repository(r.repo),
+    pr_url: r.context?.pullRequest?.url || '', linear_issues: linearIssues(r.context),
+    head_sha: r.head || '', linear_candidates: (r.linearCandidates || []).join(', '),
     skill_version: skill.version, skill_hash: skill.hash,
     lead: models.orchestrator?.provider || '', second_provider: second,
     source: r.source || '', linear_context: Boolean(r.context?.linear?.length), include_fixes: Boolean(r.includeFixes),
