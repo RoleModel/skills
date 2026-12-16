@@ -12,7 +12,7 @@ compatibility: Designed for Claude Code (or similar products). Requires the diag
 metadata:
   requires: [diagram-kit]
   author: rolemodel
-  version: '3.15'
+  version: '3.16'
 license: MIT
 ---
 
