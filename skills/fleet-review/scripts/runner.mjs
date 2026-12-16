@@ -625,6 +625,11 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
       if (resume) args.push('--session', resume);
       else if (!session) args.push('--no-session');
       args.push(...cfg.args);
+      // Pi has no --add-dir. A permission extension that asks before reads outside the checkout
+      // can't get an answer in a headless run, and the run folder sits outside a linked worktree.
+      // Review tools can only read, so approve those asks for this session. Without an extension
+      // that defines the flag, Pi warns on stderr and carries on. The extension's deny rules still apply.
+      if (access === 'read-only') args.push('--auto-approve');
     } else {
       args = [];
     }

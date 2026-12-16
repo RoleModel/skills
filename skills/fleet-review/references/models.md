@@ -39,6 +39,7 @@ The `pi` driver runs [Pi](https://pi.dev), which reaches many model providers, i
 The effort becomes Pi's `--thinking` level. Optional `args` go on every Pi command, for example `--no-extensions`, or an extension's own flags. Leave extensions on when one of them supplies the model. Usage comes from Pi, priced from Pi's catalog unless the entry has `prices`.
 
 - Pi has no sandbox, so its tool list is the only access control. Review turns get `read`, `grep`, `find`, and `ls`. Verification and capture turns add `bash`, and autofix adds `edit` and `write`.
+- Pi has no `--add-dir`, and the run folder sits outside the checkout when you review from a linked worktree. Review turns pass `--auto-approve`, so a permission extension such as `pi-permission-system` approves their reads there instead of asking with no one to answer. The extension's deny rules still apply. Verification and capture turns keep the extension's prompts, so with such an extension they can't write evidence outside the checkout.
 - Pi has no structured-output flag. The runner adds the JSON Schema to the prompt and parses the last answer, so a model that strays from the format fails the stage, and the orchestrator is asked once more.
 - Pi loads `AGENTS.md` and `CLAUDE.md` from the checkout, and the orchestrator's sessions appear in `pi --resume` for that checkout.
 
