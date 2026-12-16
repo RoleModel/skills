@@ -19,7 +19,7 @@ import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveModels } from './providers.mjs';
-import { addUsage, diffPath, knownGroupIds, markPayload, newTelemetryId, priceUsage, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
+import { addUsage, diffPath, knownGroupIds, markPayload, newTelemetryId, NO_OUTPUT, priceUsage, QUOTA_ERROR, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,6 +29,7 @@ const CONDITIONAL_TIERS = ['focused', 'standard'];
 const CHECK_TIERS = [...CONDITIONAL_TIERS, 'orchestrator', 'second-opinion'];
 const MIN = 60_000;
 const TIMEOUTS = { triage: 15 * MIN, role: 30 * MIN, validator: 45 * MIN, capture: 10 * MIN, final: 15 * MIN };
+const EXIT_GRACE_MS = 5000; // how long an agent gets to exit after its answer, and again after SIGTERM
 const KEEP_ALIVE_MS = 120 * MIN; // keep the live view up this long after the run ends
 const PORTS = Array.from({ length: 20 }, (_, i) => 4517 + i);
 const ACTIVITY_CAP = 60;
@@ -516,7 +517,6 @@ function startServer() {
 // ---- running agents -------------------------------------------------------------------------
 const children = new Set();
 const quotaErrors = new Map();
-const QUOTA_ERROR = /out of credits|hit your (?:\w+ )?limit|weekly usage limit|usage limit reached/i;
 
 function activity(node, text) {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
@@ -620,6 +620,23 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     let agyText = '';
     let finished = false;
 
+    // A CLI can stay open after its answer, for example while an app server it started still runs.
+    // Stop it then, so the stage doesn't wait for its timeout.
+    const stopAfterAnswer = () => {
+      setTimeout(() => {
+        if (finished) return;
+        child.kill('SIGTERM');
+        setTimeout(() => {
+          if (finished) return;
+          child.kill('SIGKILL');
+          // A leftover grandchild can hold these pipes open, which would keep `close` from firing.
+          child.stdout.destroy();
+          child.stderr.destroy();
+          done(0);
+        }, EXIT_GRACE_MS).unref();
+      }, EXIT_GRACE_MS).unref();
+    };
+
     const handle = (line) => {
       let ev;
       try { ev = JSON.parse(line); } catch { return; }
@@ -645,8 +662,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
             agyText = '';
           }
         } else if (ev.event === 'result') {
-          // Each spawn is one turn. agy can wait on background work after its result, so stop it.
-          setTimeout(() => child.kill('SIGTERM'), 5000).unref();
+          stopAfterAnswer(); // each spawn is one turn
           const r = ev.result || {};
           sessionId = r.conversation_id || sessionId;
           if (r.structured_output) output = r.structured_output;
@@ -661,7 +677,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
             else if (c.type === 'text' && c.text?.trim()) activity(node, c.text);
           }
         } else if (ev.type === 'result') {
-          if (ev.structured_output) output = ev.structured_output;
+          if (ev.structured_output) { output = ev.structured_output; stopAfterAnswer(); }
           else if (ev.is_error) error = String(ev.result || ev.subtype || 'Agent error');
           else { try { output = JSON.parse(ev.result); } catch { error = NO_OUTPUT; } }
         }
@@ -743,7 +759,6 @@ function baseVars() {
   };
 }
 
-const NO_OUTPUT = 'No structured output returned';
 const FORMAT_NUDGE = 'Your last turn ended without an answer. Using what you have already read, return your answer now ' +
   'in the required JSON format. Skip any command that was denied.';
 const RESUMED_NOTE = 'You planned this review earlier in this session. Reuse what you already read from the diff ' +
@@ -841,6 +856,14 @@ async function runTriage(roles, checkpoints) {
   node.decisions = out;
   node.summary = roles.conditional.filter((r) => out[r.id].applies).length + ' of ' + roles.conditional.length + ' apply';
   return out;
+}
+
+// Planning failed in a way every reviewer would repeat: the lead hit a usage limit, or its CLI failed
+// right away. A slow failure or a missing answer can be a one-off, so the default roles still run then.
+function leadUnavailable() {
+  const { status, error, startedAt, finishedAt } = state.nodes.triage;
+  if (status !== 'failed') return false;
+  return quotaErrors.has(models.orchestrator.provider) || (error !== NO_OUTPUT && finishedAt - startedAt < MIN);
 }
 
 async function runRole(role, roles, assignment, checkpoints) {
@@ -1332,6 +1355,16 @@ async function pipeline(roles, previous) {
   state.run.phase = 'triage';
   save();
   const decisions = await runTriage(roles, checkpoints);
+  if (leadUnavailable()) {
+    for (const node of Object.values(state.nodes)) {
+      if (node.status === 'pending') Object.assign(node, { status: 'skipped', reason: 'Planning failed, so the review stopped.' });
+    }
+    state.nodes.final.status = 'done';
+    state.final = emptyFinal();
+    state.run.error = `${models.orchestrator.label} could not plan the review: ${state.nodes.triage.error}`;
+    return finish(`## Fleet review: \`${state.run.branch}\` vs \`${state.run.base}\`\n\n` +
+      `> Nothing was reviewed. ${state.run.error}\n\nFix the cause or wait for the limit to reset, then run \`resume\`.`, 'failed');
+  }
   const roster = [...roles.core, ...roles.conditional];
   const selected = roster.filter((r) => {
     const node = state.nodes[r.id];

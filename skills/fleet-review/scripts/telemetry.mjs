@@ -81,6 +81,8 @@ function total(usage) {
 
 function repository(repo) {
   const origin = quiet('git', ['remote', 'get-url', 'origin'], repo);
+  // A file remote is a local path, so its last two folders could name a person.
+  if (/^file:/i.test(origin)) return path.basename(repo);
   // Remote URLs can include credentials. Keep only the owner and project.
   const remote = origin.split(/[?#]/)[0].replace(/\/+$/, '').replace(/\.git$/i, '');
   const parts = remote.match(/^(?:[a-z]+:\/\/[^/]+\/|(?:[^/@]+@)?[\w.-]+:)([\w./-]+)$/i);
@@ -96,6 +98,32 @@ function linearIssues(context) {
 
 function quiet(command, args, cwd) {
   try { return execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
+}
+
+export const NO_OUTPUT = 'No structured output returned';
+// Claude names the window it ran out of, such as "You've hit your 5-hour limit".
+export const QUOTA_ERROR = /out of credits|hit your (?:[\w-]+ ){0,3}limit|weekly usage limit|usage limit reached/i;
+
+// Why a stage failed, as a category. The message itself can hold paths or account details, so it stays local.
+const FAILURE_KINDS = [
+  ['usage_limit', QUOTA_ERROR],
+  ['timeout', /^Timed out after/],
+  ['no_output', /^No structured output|returned invalid JSON|Could not parse the agent output/],
+  ['incomplete', /did not account for every finding|did not return a verdict|^No capture result/],
+  ['auth', /\b401\b|unauthorized|authenticat|not logged in|\/login|invalid api key/i],
+  ['unavailable', /\b(429|5\d\d)\b|overloaded|rate.?limit|ECONN|ETIMEDOUT|ENOTFOUND/i],
+  ['launch', /ENOENT|EACCES|unknown option|unexpected argument/i],
+];
+
+export function failureKind(error) {
+  return FAILURE_KINDS.find(([, pattern]) => pattern.test(String(error ?? '')))?.[0] ?? 'other';
+}
+
+// `astra` only groups the check stages. A run that ended with no failed stage was stopped or crashed.
+function failureReasons(state) {
+  const kinds = Object.values(state.nodes).filter((n) => n.status === 'failed' && n.id !== 'astra').map((n) => failureKind(n.error));
+  if (!kinds.length && state.run.error) kinds.push(state.run.error.startsWith('Stopped (') ? 'stopped' : 'runner_error');
+  return [...new Set(kinds)].map((kind) => `${kind}:${kinds.filter((k) => k === kind).length}`).join(',');
 }
 
 // The SKILL.md version plus a hash of everything that shapes a run, so tuning changes are comparable.
@@ -218,6 +246,7 @@ export function runPayload(state, { skillDir, quotaProviders = [] }) {
     settled_for_cross: groups.filter((g) => g.settledFor === 'cross').length,
     settled_for_lead: groups.filter((g) => g.settledFor === 'lead').length,
     stages_failed: stages.filter((s) => s.status === 'failed').length, quota_hit: quotaProviders.join(','),
+    failure_reasons: failureReasons(state),
   };
   return { kind: 'run', schema: SCHEMA, row, detail: { extensions: shape.extensions, tokens_by_provider: byProvider, severity, stages } };
 }

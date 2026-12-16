@@ -17,7 +17,7 @@ One `run` record when a run ends, whether it finished, was partial, failed or wa
 - **Stages:** each stage's provider, model, effort class, status and seconds. Reviewer roles also report how many findings they raised and where each one ended up.
 - **Funnel:** raw findings, groups, and how many groups were confirmed, needed a look, were behavior notes, quick tidies, already raised or dropped, plus severity per bucket and quick fixes applied.
 - **Checks:** code checks, browser checks, second opinions, and cross-check outcomes, including whether each settled dispute went the cross-check's way or the lead's.
-- **Failures:** failed stages and providers that hit a usage limit.
+- **Failures:** failed stages, providers that hit a usage limit, and `failure_reasons`, a count per category such as `usage_limit:1`. The categories are `usage_limit`, `timeout`, `no_output`, `incomplete`, `auth`, `unavailable`, `launch` and `other`, plus `stopped` or `runner_error` when a run ended with no failed stage. The error text stays in the run dir.
 
 One `mark` record each time the agent runs `mark`, with the action (`posted`, `fixed` or `dismissed`) and each finding ID's bucket, severity and originating roles.
 
