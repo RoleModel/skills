@@ -1881,6 +1881,12 @@
     });
     // The re-review count follows your verdicts.
     if (rrNav) rrNav.querySelector('.gct').textContent = rrDone() + '/' + rereview.length;
+    // Across the change counts its decisions the way each group does.
+    if (genNav) {
+      const decided = general.filter((r) => recStatus(r) !== 'open').length, all = decided === general.length;
+      genNav.querySelector('.gct').textContent = (all ? '✓ ' : '') + decided + ' / ' + general.length;
+      genNav.classList.toggle('done', all);
+    }
     const h = rv.querySelector('.ftitle h2');
     if (h && recGroups[pos.g] && recGroups[pos.g].key === 'rr') h.textContent = rrTitle();
   }
