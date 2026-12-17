@@ -53,7 +53,7 @@ LINEAR_URL="<url>"
 LINEAR_TEAM="<team>"
 ```
 
-If `git ls-remote --exit-code --heads origin "$LINEAR_BRANCH"` finds that branch, set `LINEAR_BRANCH=""` so `make-branch-names.sh` falls back to the default branch name. The `Fixes <LINEAR_ID>` line in the PR still links the issue.
+If `git ls-remote --exit-code --heads origin "$LINEAR_BRANCH"` or `git show-ref --verify --quiet "refs/heads/$LINEAR_BRANCH"` finds that branch, set `LINEAR_BRANCH=""` so `make-branch-names.sh` falls back to the default branch name. The `Fixes <LINEAR_ID>` line in the PR still links the issue.
 
 **No match:** continue as usual. "Linear Issue Creation" creates a new issue.
 
