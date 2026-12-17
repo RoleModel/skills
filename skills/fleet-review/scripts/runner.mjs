@@ -245,7 +245,27 @@ function buildSharedContext(patch, context, budget) {
   }
   if (omitted.length) out += section('changed_files_not_shown', 'Too large or binary. Only their hunks in the diff are shown:\n' + omitted.join('\n'));
   out += section(`diff base="${state.run.base}" merge_base="${state.run.mergeBase.slice(0, 12)}" branch="${state.run.branch}"`, patch);
+  // The block keeps full context whenever the input can hold it. Only when it overflows the
+  // budget, trim the longest lines — single-line data files and the like — until it fits.
+  if (out.length > budget) {
+    const trimmed = trimToFit(out, budget);
+    if (trimmed !== out) console.log(`Shared context trimmed from ${out.length} to ${trimmed.length} chars to fit the ${budget}-char budget.`);
+    out = trimmed;
+  }
   return out + '\n';
+}
+
+function trimToFit(text, budget) {
+  while (text.length > budget) {
+    const lines = text.split('\n');
+    let idx = -1;
+    let max = 0;
+    for (let i = 0; i < lines.length; i++) if (lines[i].length > max) { max = lines[i].length; idx = i; }
+    if (max <= 2000) break; // only short lines left; trimming further would lose real content
+    lines[idx] = lines[idx].slice(0, 2000) + ` […] [trimmed ${max - 2000} chars to fit the context budget]`;
+    text = lines.join('\n');
+  }
+  return text;
 }
 
 // ---- where each finding came from ------------------------------------------------------------
@@ -706,11 +726,11 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
       if (resume) args.push('--session', resume);
       else if (!session) args.push('--no-session');
       args.push(...cfg.args);
-      // Pi has no --add-dir. A permission extension that asks before reads outside the checkout
-      // can't get an answer in a headless run, and the run folder sits outside a linked worktree.
-      // Review tools can only read, so approve those asks for this session. Without an extension
-      // that defines the flag, Pi warns on stderr and carries on. The extension's deny rules still apply.
-      if (access === 'read-only') args.push('--auto-approve');
+      // Pi has no --add-dir. Review tools can only read, and headless Pi runs approve read-only
+      // tool calls without asking, so no permission flag is needed. A permission extension that
+      // defines --auto-approve could approve reads outside the checkout, but Pi treats unknown
+      // options as a fatal error, so the flag can't be passed speculatively.
+
     } else {
       args = [];
     }
@@ -1526,12 +1546,18 @@ async function pipeline(roles, previous) {
   save(true);
   // A provider writes its cache for the shared context only once a request has been answered, so
   // roles started together would each pay to write it. Run one role per reviewer model first, then
-  // the rest, which read the shared context from cache.
+  // the rest, which read the shared context from cache. When every role shares one provider and
+  // model there is no per-model cache to warm separately, so start them all at once.
   const model = (r) => {
     const cfg = reviewerFor(decisions[r.id].tier, decisions[r.id].side);
     return `${cfg.provider} ${cfg.model} ${cfg.effort}`;
   };
-  const first = selected.filter((r, i) => selected.findIndex((other) => model(other) === model(r)) === i &&
+  const providerModel = (r) => {
+    const cfg = reviewerFor(decisions[r.id].tier, decisions[r.id].side);
+    return `${cfg.provider} ${cfg.model}`;
+  };
+  const singleModel = new Set(selected.map(providerModel)).size === 1;
+  const first = singleModel ? [] : selected.filter((r, i) => selected.findIndex((other) => model(other) === model(r)) === i &&
     selected.some((other) => other !== r && model(other) === model(r)));
   const run = (r) => runRole(r, roles, decisions[r.id], checkpoints);
   await runLimited(first, state.run.concurrency, run);
