@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { installedVersion } from './version.mjs';
 
 // The web app from telemetry-ingest.gs. See references/telemetry.md to deploy it.
 const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxxv8td4ovWjdqtO1FJJ285CjQ4pay0X2RK7l3zBdmoCVUyYkUkLMmg3DTR0pE3J0yZSw/exec';
@@ -109,7 +110,7 @@ function quiet(command, args, cwd) {
 
 // The SKILL.md version plus a hash of everything that shapes a run, so tuning changes are comparable.
 function skillVersion(skillDir) {
-  const version = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8').match(/^\s*version:\s*"?([^"\n]+)"?/m)?.[1] ?? '';
+  const version = installedVersion(skillDir);
   const files = ['scripts/runner.mjs', 'scripts/providers.mjs', 'scripts/roles.json', 'scripts/models.json',
     ...fs.readdirSync(path.join(skillDir, 'templates')).sort().map((f) => `templates/${f}`)];
   const h = createHash('sha256');
