@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# linear-api.sh — Create Linear issues for Sentry fixes via the Linear GraphQL API.
+# linear-api.sh — Create, find, and update Linear issues for Sentry fixes via the Linear GraphQL API.
 #
 # Required env: LINEAR_API_KEY (personal API key or OAuth token)
 # Required tools: curl, jq
@@ -18,6 +18,19 @@ set -euo pipefail
 #     --state-name <name>     Target state name (e.g., "In Progress")
 #     Output: {"success":true,"state":"In Progress"}
 #
+#   find-existing  Search for issues that may already track the same error.
+#     --team-keys <KEYS>      Comma-separated team keys to search (e.g., "ENG,SUP")
+#     --term <text>           Search term; repeat for several terms
+#     --limit <n>             Results per term before filtering (default 10)
+#     --include-closed        Also return completed, canceled, and duplicate issues (manual testing only)
+#     Team keys are case-insensitive. Keeps only issues whose title or description contains the term (case-insensitive).
+#     Output: one line per issue, most matched terms first, nothing when none match:
+#       {"id":"uuid","identifier":"SUP-12","title":"...","state":"Triage","stateType":"triage","team":"SUP","url":"...","branchName":"...","terms":["..."]}
+#
+#   get-issue      Print one issue with its full description.
+#     --issue-id <ID>         Issue UUID or identifier (e.g., "SUP-12")
+#     Output: {"id":"uuid","identifier":"SUP-12","title":"...","state":"Triage","stateType":"triage","team":"SUP","url":"...","branchName":"...","description":"..."}
+#
 # Exit codes: 0 success, 1 API error, 2 invalid args
 
 LINEAR_API_URL="https://api.linear.app/graphql"
@@ -34,16 +47,24 @@ TITLE=""
 DESCRIPTION=""
 ISSUE_ID=""
 STATE_NAME=""
+TEAM_KEYS=""
+TERMS=()
+LIMIT=10
+INCLUDE_CLOSED=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --mode)        MODE="$2"; shift 2 ;;
-    --team-key)    TEAM_KEY="$2"; shift 2 ;;
-    --title)       TITLE="$2"; shift 2 ;;
-    --description) DESCRIPTION="$2"; shift 2 ;;
-    --issue-id)    ISSUE_ID="$2"; shift 2 ;;
-    --state-name)  STATE_NAME="$2"; shift 2 ;;
-    *)             echo "unknown arg: $1" >&2; exit 2 ;;
+    --mode)           MODE="$2"; shift 2 ;;
+    --team-key)       TEAM_KEY="$2"; shift 2 ;;
+    --title)          TITLE="$2"; shift 2 ;;
+    --description)    DESCRIPTION="$2"; shift 2 ;;
+    --issue-id)       ISSUE_ID="$2"; shift 2 ;;
+    --state-name)     STATE_NAME="$2"; shift 2 ;;
+    --team-keys)      TEAM_KEYS="$2"; shift 2 ;;
+    --term)           TERMS+=("$2"); shift 2 ;;
+    --limit)          LIMIT="$2"; shift 2 ;;
+    --include-closed) INCLUDE_CLOSED=true; shift ;;
+    *)                echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
 
@@ -186,8 +207,88 @@ case "$MODE" in
       state: .data.issueUpdate.issue.state.name
     }'
     ;;
+  find-existing)
+    [[ -z "$TEAM_KEYS" ]]    && { echo "--team-keys required for find-existing" >&2; exit 2; }
+    [[ ${#TERMS[@]} -eq 0 ]] && { echo "at least one --term required for find-existing" >&2; exit 2; }
+    [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "--limit must be a positive integer" >&2; exit 2; }
+
+    FILTER="$(jq -cn --arg keys "$TEAM_KEYS" --argjson closed "$INCLUDE_CLOSED" '
+      {team: {key: {in: ($keys | split(",") | map(gsub("^\\s+|\\s+$"; "") | ascii_upcase) | map(select(length > 0)))}}}
+      + (if $closed then {} else {state: {type: {nin: ["completed", "canceled", "duplicate"]}}} end)
+    ')"
+
+    MATCHES="[]"
+    for term in "${TERMS[@]}"; do
+      SEARCH_RESPONSE="$(graphql '
+        query($term: String!, $first: Int!, $filter: IssueFilter) {
+          searchIssues(term: $term, first: $first, filter: $filter) {
+            nodes {
+              id
+              identifier
+              title
+              url
+              branchName
+              description
+              state { name type }
+              team { key }
+            }
+          }
+        }
+      ' "$(jq -cn --arg term "$term" --argjson first "$LIMIT" --argjson filter "$FILTER" \
+          '{term:$term, first:$first, filter:$filter}')")"
+
+      MATCHES="$(echo "$SEARCH_RESPONSE" | jq -c --arg term "$term" --argjson matches "$MATCHES" '
+        $matches + [.data.searchIssues.nodes[]
+          | select(((.title // "") + " " + (.description // "")) | ascii_downcase | contains($term | ascii_downcase))
+          | {
+          id, identifier, title,
+          state: .state.name,
+          stateType: .state.type,
+          team: .team.key,
+          url, branchName,
+          term: $term
+        }]
+      ')"
+    done
+
+    echo "$MATCHES" | jq -c '
+      reduce .[] as $m ({};
+        .[$m.identifier] |= (if . then .terms += [$m.term] else ($m | del(.term)) + {terms: [$m.term]} end))
+      | [.[]] | sort_by(-(.terms | length)) | .[]
+    '
+    ;;
+  get-issue)
+    [[ -z "$ISSUE_ID" ]] && { echo "--issue-id required for get-issue" >&2; exit 2; }
+
+    ISSUE_RESPONSE="$(graphql '
+      query($id: String!) {
+        issue(id: $id) {
+          id
+          identifier
+          title
+          url
+          branchName
+          description
+          state { name type }
+          team { key }
+        }
+      }
+    ' "$(jq -cn --arg id "$ISSUE_ID" '{id:$id}')")"
+
+    [[ -z "$(echo "$ISSUE_RESPONSE" | jq -r '.data.issue.id // empty')" ]] && {
+      echo "no Linear issue found: $ISSUE_ID" >&2; exit 1
+    }
+
+    echo "$ISSUE_RESPONSE" | jq -c '.data.issue | {
+      id, identifier, title,
+      state: .state.name,
+      stateType: .state.type,
+      team: .team.key,
+      url, branchName, description
+    }'
+    ;;
   *)
-    echo "unknown mode: $MODE (expected: create-issue, update-state)" >&2
+    echo "unknown mode: $MODE (expected: create-issue, update-state, find-existing, get-issue)" >&2
     exit 2
     ;;
 esac
