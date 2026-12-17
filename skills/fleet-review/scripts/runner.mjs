@@ -193,6 +193,61 @@ function linearReferences(context, diff) {
   return [...new Set([pr?.title, pr?.body, diff.branch, subjects].join('\n').match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g) || [])];
 }
 
+// ---- shared context -------------------------------------------------------------------------
+// Every turn starts with the same shared context: project instructions, the PR and issues, the
+// changed files in full and the diff. The stage's own prompt follows it, so each provider caches
+// the context once and later turns read it from cache instead of re-reading the diff and files.
+// It must be byte-identical across turns, so it is built once, sorted, and holds nothing per stage.
+const CONTEXT_BUDGET = 400_000; // characters of changed-file content, roughly 100k tokens
+const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'];
+const INSTRUCTION_CAP = 20_000;
+
+function numbered(text) {
+  const lines = text.replace(/\n$/, '').split('\n');
+  const width = String(lines.length).length;
+  return lines.map((line, i) => String(i + 1).padStart(width) + '| ' + line).join('\n');
+}
+
+function contextBudget(saved) {
+  const value = arg('--context-budget');
+  if (value === null) return saved?.contextBudget ?? CONTEXT_BUDGET;
+  const budget = Number(value);
+  if (!Number.isInteger(budget) || budget < 0) throw new Error('--context-budget needs a whole number of characters.');
+  return budget;
+}
+
+function sharedContextPath() {
+  return path.join(runDir, 'shared-context.md');
+}
+
+function buildSharedContext(patch, context, budget) {
+  const { repo } = state.run;
+  const section = (title, body) => `\n\n<${title}>\n${body}\n</${title}>`;
+  let out = readPrompt('shared');
+  for (const name of INSTRUCTION_FILES) {
+    const file = path.join(repo, name);
+    if (!fs.existsSync(file)) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    out += section(`project_instructions file="${name}"`, text.length > INSTRUCTION_CAP ? text.slice(0, INSTRUCTION_CAP) + '\n[truncated]' : text);
+  }
+  out += section('pull_request_and_issues', JSON.stringify(context, null, 2));
+  const files = [...new Set(patch.split('\n').map(diffPath).filter(Boolean))].sort();
+  let left = budget;
+  const omitted = [];
+  for (const name of files) {
+    const file = path.join(repo, name);
+    let text;
+    try { text = fs.statSync(file).isFile() ? fs.readFileSync(file, 'utf8') : null; } catch { text = null; }
+    if (text === null) continue; // deleted on this branch: the diff shows it
+    if (text.includes('\0') || text.length > left) { omitted.push(name); continue; }
+    left -= text.length;
+    out += section(`changed_file path="${name}"`, numbered(text));
+  }
+  if (omitted.length) out += section('changed_files_not_shown', 'Too large or binary. Only their hunks in the diff are shown:\n' + omitted.join('\n'));
+  out += section(`diff base="${state.run.base}" merge_base="${state.run.mergeBase.slice(0, 12)}" branch="${state.run.branch}"`, patch);
+  return out + '\n';
+}
+
 // ---- where each finding came from ------------------------------------------------------------
 function parseLocations(location) {
   const out = [];
@@ -588,6 +643,12 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     let lastFile = null;
     let sessionId = null;
     const resume = session?.resume;
+    // Every turn in the checkout starts with the shared context. Claude and Pi take it as part of
+    // their system prompt, which they cache. Other drivers get it at the front of the prompt, where
+    // the provider's prefix cache finds it, except on a resumed turn that already has it.
+    const shared = state.run.sharedContextKey && cwd === state.run.repo ? sharedContextPath() : null;
+    const sharedText = shared && !['claude', 'pi'].includes(cfg.driver) && !resume ? fs.readFileSync(shared, 'utf8') : null;
+    if (sharedText && cfg.driver !== 'json') prompt = sharedText + '\n\n---\n\n' + prompt;
     if (cfg.driver === 'claude') {
       const tools = ['Read', 'Grep', 'Glob', 'Bash'];
       if (access === 'fix') tools.push('Edit', 'Write');
@@ -596,6 +657,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
         '--json-schema', JSON.stringify(schema), '--permission-mode', 'dontAsk',
         '--allowedTools', ...tools, '--disallowedTools', ...disabled,
         '--strict-mcp-config'];
+      if (shared) args.push('--append-system-prompt-file', shared);
       if (resume) args.push('--resume', resume);
       else if (!session) args.push('--no-session-persistence');
       if (cfg.effort) args.push('--effort', cfg.effort);
@@ -639,6 +701,8 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
         : access === 'evidence' ? 'read,grep,find,ls,bash' : 'read,grep,find,ls,bash,edit,write';
       args = ['--mode', 'json', '--model', cfg.model, '--tools', tools, '--no-mcp', '--no-skills', '--no-prompt-templates'];
       if (cfg.effort) args.push('--thinking', cfg.effort);
+      // The shared context already holds the project instructions, so Pi doesn't load them again.
+      if (shared) args.push('--append-system-prompt', shared, '--no-context-files');
       if (resume) args.push('--session', resume);
       else if (!session) args.push('--no-session');
       args.push(...cfg.args);
@@ -769,7 +833,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
     child.stdin.on('error', () => {});
     child.stdin.end(cfg.driver === 'json'
-      ? JSON.stringify({ prompt, schema, model: cfg.model, effort: cfg.effort, access, addDirs, session }) + '\n'
+      ? JSON.stringify({ prompt, ...(sharedText ? { system: sharedText } : {}), schema, model: cfg.model, effort: cfg.effort, access, addDirs, session }) + '\n'
       : cfg.driver === 'agy' ? JSON.stringify({ event: 'user', message: { role: 'user', content: prompt } }) + '\n'
         : cfg.driver === 'pi' ? `${prompt}\n\nEnd your turn with only a JSON object that matches this JSON Schema, ` +
           `with no other text:\n\n${JSON.stringify(schema)}\n` : prompt);
@@ -853,7 +917,7 @@ function orchestratorSession() {
 }
 
 async function runStage(node, cfg, prompt, schema, checkpoints, options, context = null) {
-  const key = checkpointKey([cfg, schema, prompt.replaceAll(runDir, '{{runDir}}'), context]);
+  const key = checkpointKey([cfg, schema, prompt.replaceAll(runDir, '{{runDir}}'), context, state.run.sharedContextKey]);
   const complete = (output) => output && (!options.complete || options.complete(output));
   const cached = checkpoints(node.id).find((old) => old.inputKey === key && complete(old.output));
   // A reused stage costs nothing this run, but keep any calls this run already made for it.
@@ -1440,6 +1504,9 @@ async function pipeline(roles, previous) {
   const checkpoints = checkpointsFrom(previous);
   const context = state.run.context;
   fs.writeFileSync(baseVars().contextPath, JSON.stringify(context, null, 2));
+  const shared = buildSharedContext(fs.readFileSync(baseVars().diffPath, 'utf8').replace(/\n$/, ''), context, state.run.contextBudget);
+  fs.writeFileSync(sharedContextPath(), shared);
+  state.run.sharedContextKey = checkpointKey(shared);
   state.run.phase = 'triage';
   save();
   const decisions = await runTriage(roles, checkpoints);
@@ -1457,7 +1524,18 @@ async function pipeline(roles, previous) {
   state.run.roster = { core: roles.core.length, conditional: selected.length - roles.core.length, total: roster.length };
   state.run.phase = 'review';
   save(true);
-  await runLimited(selected, state.run.concurrency, (r) => runRole(r, roles, decisions[r.id], checkpoints));
+  // A provider writes its cache for the shared context only once a request has been answered, so
+  // roles started together would each pay to write it. Run one role per reviewer model first, then
+  // the rest, which read the shared context from cache.
+  const model = (r) => {
+    const cfg = reviewerFor(decisions[r.id].tier, decisions[r.id].side);
+    return `${cfg.provider} ${cfg.model} ${cfg.effort}`;
+  };
+  const first = selected.filter((r, i) => selected.findIndex((other) => model(other) === model(r)) === i &&
+    selected.some((other) => other !== r && model(other) === model(r)));
+  const run = (r) => runRole(r, roles, decisions[r.id], checkpoints);
+  await runLimited(first, state.run.concurrency, run);
+  await runLimited(selected.filter((r) => !first.includes(r)), state.run.concurrency, run);
 
   const findings = [];
   const attributor = makeAttributor();
@@ -1592,7 +1670,7 @@ async function start(previous) {
       files: d.files, insertions: d.insertions, deletions: d.deletions, untracked: d.untracked,
       rolesConfig: roles, resumedFrom: previous?.runDir ?? null, context, ...selection,
       includeFixes: process.argv.includes('--include-fixes') || Boolean(saved?.includeFixes),
-      concurrency: concurrencyLimit(saved),
+      concurrency: concurrencyLimit(saved), contextBudget: contextBudget(saved),
       linearCandidates: linearReferences(context, d),
       source: saved?.source ?? (arg('--pr') ? 'pr' : arg('--base') ? 'base' : context.pullRequest ? 'linked_pr' : 'branch'),
       customRoles: Boolean(file) || Boolean(saved?.customRoles),
