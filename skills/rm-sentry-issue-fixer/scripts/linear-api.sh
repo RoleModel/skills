@@ -21,9 +21,10 @@ set -euo pipefail
 #   find-existing  Search for issues that may already track the same error.
 #     --team-keys <KEYS>      Comma-separated team keys to search (e.g., "ENG,SUP")
 #     --term <text>           Search term; repeat for several terms
-#     --limit <n>             Results per term before filtering (default 10)
+#     --limit <n>             Results per term, 1-50 (default 10)
 #     --include-closed        Also return completed, canceled, and duplicate issues (manual testing only)
-#     Team keys are case-insensitive. Keeps only issues whose title or description contains the term (case-insensitive).
+#     Team keys are case-insensitive. Keeps only issues whose title or description contains the term
+#     as a whole token, ignoring case ("WIDGETS-Q2" does not match "WIDGETS-Q20"; "sentry-widgets-q2" matches).
 #     Output: one line per issue, most matched terms first, nothing when none match:
 #       {"id":"uuid","identifier":"SUP-12","title":"...","state":"Triage","stateType":"triage","team":"SUP","url":"...","branchName":"...","terms":["..."]}
 #
@@ -210,7 +211,7 @@ case "$MODE" in
   find-existing)
     [[ -z "$TEAM_KEYS" ]]    && { echo "--team-keys required for find-existing" >&2; exit 2; }
     [[ ${#TERMS[@]} -eq 0 ]] && { echo "at least one --term required for find-existing" >&2; exit 2; }
-    [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "--limit must be a positive integer" >&2; exit 2; }
+    [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]] && (( LIMIT <= 50 )) || { echo "--limit must be an integer from 1 to 50" >&2; exit 2; }
 
     FILTER="$(jq -cn --arg keys "$TEAM_KEYS" --argjson closed "$INCLUDE_CLOSED" '
       {team: {key: {in: ($keys | split(",") | map(gsub("^\\s+|\\s+$"; "") | ascii_upcase) | map(select(length > 0)))}}}
@@ -219,9 +220,11 @@ case "$MODE" in
 
     MATCHES="[]"
     for term in "${TERMS[@]}"; do
+      [[ -z "$term" ]] && { echo "--term must not be empty" >&2; exit 2; }
+
       SEARCH_RESPONSE="$(graphql '
-        query($term: String!, $first: Int!, $filter: IssueFilter) {
-          searchIssues(term: $term, first: $first, filter: $filter) {
+        query($first: Int!, $filter: IssueFilter!) {
+          issues(filter: $filter, first: $first, orderBy: updatedAt) {
             nodes {
               id
               identifier
@@ -234,20 +237,24 @@ case "$MODE" in
             }
           }
         }
-      ' "$(jq -cn --arg term "$term" --argjson first "$LIMIT" --argjson filter "$FILTER" \
-          '{term:$term, first:$first, filter:$filter}')")"
+      ' "$(jq -cn --arg term "$term" --argjson first "$(( LIMIT * 5 ))" --argjson filter "$FILTER" '{
+          first: $first,
+          filter: ($filter + {or: [{title: {containsIgnoreCase: $term}}, {description: {containsIgnoreCase: $term}}]})
+        }')")"
 
-      MATCHES="$(echo "$SEARCH_RESPONSE" | jq -c --arg term "$term" --argjson matches "$MATCHES" '
-        $matches + [.data.searchIssues.nodes[]
-          | select(((.title // "") + " " + (.description // "")) | ascii_downcase | contains($term | ascii_downcase))
-          | {
-          id, identifier, title,
-          state: .state.name,
-          stateType: .state.type,
-          team: .team.key,
-          url, branchName,
-          term: $term
-        }]
+      MATCHES="$(echo "$SEARCH_RESPONSE" | jq -c --arg term "$term" --argjson limit "$LIMIT" --argjson matches "$MATCHES" '
+        ($term | gsub("(?<c>[.^$|?*+()\\[\\]{}\\\\/-])"; "\\\(.c)")) as $escaped
+        | ("(?<![A-Za-z0-9_])" + $escaped + "(?![A-Za-z0-9_-])") as $token
+        | $matches + ([.data.issues.nodes[]
+          | select(((.title // "") + "\n" + (.description // "")) | test($token; "i"))][:$limit]
+          | map({
+            id, identifier, title,
+            state: .state.name,
+            stateType: .state.type,
+            team: .team.key,
+            url, branchName,
+            term: $term
+          }))
       ')"
     done
 
