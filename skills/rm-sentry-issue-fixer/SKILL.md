@@ -222,6 +222,7 @@ Then exit the skill. The GitHub Actions workflow will surface this summary in th
 After confirming the fix approach (Phase 5 complete) and before creating the branch, create a Linear issue to track the fix. **Skip this section entirely when Linear is not configured** (see Linear integration prerequisites), or when Phase 2b matched an existing issue.
 
 1. Compose the issue description from Phases 2–5:
+   - **Sentry ID**: a `Sentry: <PROJECT-SHORTID>` line (e.g., `Sentry: WIDGETS-1G`), so Phase 2b finds this issue on later runs
    - **Sentry link**: the permalink from `sentry-api.sh --mode issue`
    - **Error summary**: the one-sentence summary from Phase 3
    - **Root cause**: the hypothesis and supporting evidence from Phase 3
