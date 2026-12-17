@@ -194,13 +194,27 @@ function linearReferences(context, diff) {
 }
 
 // ---- shared context -------------------------------------------------------------------------
-// Every turn starts with the same shared context: project instructions, the PR and issues, the
-// changed files in full and the diff. The stage's own prompt follows it, so each provider caches
-// the context once and later turns read it from cache instead of re-reading the diff and files.
-// It must be byte-identical across turns, so it is built once, sorted, and holds nothing per stage.
-const CONTEXT_BUDGET = 400_000; // characters of changed-file content, roughly 100k tokens
+// Every turn starts with the same shared context, and the stage's own prompt follows it. The
+// context is meant to be the primary source: the project instructions, the PR and issues, the
+// files near the change, where the names the diff touches are used elsewhere, each changed file in
+// full and the diff. Agents keep their tools, but with this in front of them they rarely need more
+// than a lookup, so every role is mostly reading cached input and writing its own answer. Each
+// provider caches the context once, and a local server keeps one copy of it in its KV cache for
+// every request that shares it. It must be byte-identical across turns, so it is built once,
+// sorted, and holds nothing per stage.
+const CONTEXT_BUDGET = 400_000; // characters for the whole shared context, roughly 100k tokens
 const INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'];
 const INSTRUCTION_CAP = 20_000;
+const NEARBY_FILES_CAP = 60; // per directory
+const USAGE_SHARE = 0.2; // of the budget, for where touched names are used outside the diff
+const USAGE_SYMBOLS = 40;
+const USAGE_HITS = 6; // per name
+// Lockfiles, build output and vendored code: the diff shows only a summary of these.
+const GENERATED_PATH = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|composer\.lock|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|mix\.lock)$|\.min\.(js|css)$|\.(map|snap)$|(^|\/)(dist|build|vendor|node_modules|coverage)\//;
+const DATA_PATH = /\.(json|ya?ml|csv|tsv|xml|sql|ndjson|geojson|svg)$/i;
+const DATA_DIFF_CAP = 50_000; // a data file's diff larger than this is summarized
+const ANY_DIFF_CAP = 100_000; // any file's diff larger than this is summarized
+const SUMMARY_LINES = 40;
 
 function numbered(text) {
   const lines = text.replace(/\n$/, '').split('\n');
@@ -220,52 +234,136 @@ function sharedContextPath() {
   return path.join(runDir, 'shared-context.md');
 }
 
+// The patch split into one chunk per file, in order.
+function fileChunks(patch) {
+  const chunks = [];
+  for (const line of patch.split('\n')) {
+    const file = diffPath(line);
+    if (file || !chunks.length) chunks.push({ file, lines: [] });
+    chunks.at(-1).lines.push(line);
+  }
+  return chunks.map(({ file, lines }) => ({ file, text: lines.join('\n') }));
+}
+
+function markedGenerated(repo, files) {
+  if (!files.length) return new Set();
+  try {
+    const out = git(['check-attr', '-z', 'linguist-generated', '--', ...files], { cwd: repo, keepWhitespace: true }).split('\0');
+    const marked = new Set();
+    for (let i = 0; i + 2 < out.length; i += 3) if (['set', 'true'].includes(out[i + 2])) marked.add(out[i]);
+    return marked;
+  } catch { return new Set(); }
+}
+
+// Generated and data files can dwarf the rest of the diff while saying little a reviewer needs.
+// They keep their header, a count, and the first changed lines. Agents can still read them.
+function summarizeChunk({ file, text }) {
+  const changed = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
+  const added = changed.filter((l) => l[0] === '+').length;
+  const header = text.split('\n').filter((l) => !/^[+\- @]/.test(l) || /^(\+\+\+|---) /.test(l)).join('\n');
+  const sample = changed.slice(0, SUMMARY_LINES).map((l) => l.length > 300 ? l.slice(0, 300) + ' […]' : l);
+  return `${header}\n[Summarized: ${file} looks generated or is a large data file. +${added} −${changed.length - added} lines. ` +
+    `First ${sample.length} changed lines below. Read the file or diff.patch if your role needs more.]\n${sample.join('\n')}`;
+}
+
+// Names the diff defines or changes, so their uses elsewhere can be shown without a search.
+const DEFINITION = [
+  /\bdef\s+(?:self\.)?([A-Za-z_]\w*[?!]?)/g, /\b(?:class|module|interface|enum|struct|trait|type)\s+([A-Z]\w*)/g,
+  /\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)/g, /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/g,
+  /^\s*(?:export\s+)?(?:async\s+)?(?:static\s+)?(?:get\s+|set\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/g,
+  /\b(?:fn|func)\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)/g, /\bscope\s+:(\w+)/g, /\b(?:has_many|has_one|belongs_to)\s+:(\w+)/g,
+];
+const COMMON = new Set('constructor render initialize call then catch finally toString valueOf length index show create update destroy edit new test describe context before after each props state self this super return true false null undefined'.split(' '));
+
+function touchedNames(chunks) {
+  const counts = new Map();
+  for (const { text } of chunks) {
+    for (const line of text.split('\n')) {
+      if (!/^[+-]/.test(line) || /^(\+\+\+|---) /.test(line)) continue;
+      for (const re of DEFINITION) for (const m of line.slice(1).matchAll(re)) {
+        const name = m[1];
+        if (name.length >= 4 && !COMMON.has(name)) counts.set(name, (counts.get(name) || 0) + 1);
+      }
+    }
+  }
+  return [...counts.keys()].sort().slice(0, USAGE_SYMBOLS);
+}
+
+function usages(repo, names, exclude, cap) {
+  let out = '';
+  for (const name of names) {
+    let hits;
+    try {
+      hits = git(['grep', '-n', '-I', '-w', '-F', '--untracked', '-C', '3', '-e', name, '--', '.',
+        ...[...exclude].map((file) => ':(exclude,literal)' + file)], { cwd: repo, keepWhitespace: true });
+    } catch { continue; } // no matches
+    const blocks = hits.split('\n--\n').slice(0, USAGE_HITS).map((b) => b.split('\n').map((l) => l.length > 300 ? l.slice(0, 300) + ' […]' : l).join('\n'));
+    const body = `\n### ${name}\n${blocks.join('\n--\n')}`;
+    if (out.length + body.length > cap) break;
+    out += body;
+  }
+  return out.trim();
+}
+
+function nearbyFiles(repo, files) {
+  const dirs = [...new Set(files.map((file) => path.posix.dirname(file)))].sort();
+  return dirs.map((dir) => {
+    const listed = git(['ls-files', '--', dir === '.' ? ':(top,glob)*' : `:(literal)${dir}/`], { cwd: repo }).split('\n').filter(Boolean)
+      .filter((file) => path.posix.dirname(file) === dir);
+    const shown = listed.slice(0, NEARBY_FILES_CAP);
+    return `${dir}/\n` + shown.map((file) => '  ' + path.posix.basename(file)).join('\n') +
+      (listed.length > shown.length ? `\n  … ${listed.length - shown.length} more` : '');
+  }).join('\n');
+}
+
 function buildSharedContext(patch, context, budget) {
   const { repo } = state.run;
-  const section = (title, body) => `\n\n<${title}>\n${body}\n</${title}>`;
-  let out = readPrompt('shared');
+  const section = (title, body) => body ? `\n\n<${title}>\n${body}\n</${title}>` : '';
+  const chunks = fileChunks(patch);
+  const generated = markedGenerated(repo, chunks.map((c) => c.file).filter(Boolean));
+  const summarized = new Set(chunks.filter(({ file, text }) => file && (GENERATED_PATH.test(file) || generated.has(file) ||
+    text.length > ANY_DIFF_CAP || (DATA_PATH.test(file) && text.length > DATA_DIFF_CAP))).map((c) => c.file));
+  const diff = chunks.map((c) => summarized.has(c.file) ? summarizeChunk(c) : c.text).join('\n');
+  const files = [...new Set(chunks.map((c) => c.file).filter(Boolean))].sort();
+
+  let head = readPrompt('shared');
   for (const name of INSTRUCTION_FILES) {
     const file = path.join(repo, name);
     if (!fs.existsSync(file)) continue;
     const text = fs.readFileSync(file, 'utf8');
-    out += section(`project_instructions file="${name}"`, text.length > INSTRUCTION_CAP ? text.slice(0, INSTRUCTION_CAP) + '\n[truncated]' : text);
+    head += section(`project_instructions file="${name}"`, text.length > INSTRUCTION_CAP ? text.slice(0, INSTRUCTION_CAP) + '\n[truncated]' : text);
   }
-  out += section('pull_request_and_issues', JSON.stringify(context, null, 2));
-  const files = [...new Set(patch.split('\n').map(diffPath).filter(Boolean))].sort();
-  let left = budget;
-  const omitted = [];
-  for (const name of files) {
-    const file = path.join(repo, name);
-    let text;
-    try { text = fs.statSync(file).isFile() ? fs.readFileSync(file, 'utf8') : null; } catch { text = null; }
-    if (text === null) continue; // deleted on this branch: the diff shows it
-    if (text.includes('\0') || text.length > left) { omitted.push(name); continue; }
-    left -= text.length;
-    out += section(`changed_file path="${name}"`, numbered(text));
-  }
-  if (omitted.length) out += section('changed_files_not_shown', 'Too large or binary. Only their hunks in the diff are shown:\n' + omitted.join('\n'));
-  out += section(`diff base="${state.run.base}" merge_base="${state.run.mergeBase.slice(0, 12)}" branch="${state.run.branch}"`, patch);
-  // The block keeps full context whenever the input can hold it. Only when it overflows the
-  // budget, trim the longest lines — single-line data files and the like — until it fits.
-  if (out.length > budget) {
-    const trimmed = trimToFit(out, budget);
-    if (trimmed !== out) console.log(`Shared context trimmed from ${out.length} to ${trimmed.length} chars to fit the ${budget}-char budget.`);
-    out = trimmed;
-  }
-  return out + '\n';
-}
+  head += section('pull_request_and_issues', JSON.stringify(context, null, 2));
+  head += section('files_near_the_change', nearbyFiles(repo, files));
+  const tail = section(`diff base="${state.run.base}" merge_base="${state.run.mergeBase.slice(0, 12)}" branch="${state.run.branch}"`, diff);
 
-function trimToFit(text, budget) {
-  while (text.length > budget) {
-    const lines = text.split('\n');
-    let idx = -1;
-    let max = 0;
-    for (let i = 0; i < lines.length; i++) if (lines[i].length > max) { max = lines[i].length; idx = i; }
-    if (max <= 2000) break; // only short lines left; trimming further would lose real content
-    lines[idx] = lines[idx].slice(0, 2000) + ` […] [trimmed ${max - 2000} chars to fit the context budget]`;
-    text = lines.join('\n');
+  // The diff and the head always go in. What's left goes to where touched names are used, then to
+  // the changed files in full, smallest first so one large file can't crowd out the rest.
+  let left = budget - head.length - tail.length;
+  const usageText = usages(repo, touchedNames(chunks.filter((c) => !summarized.has(c.file))), new Set(files),
+    Math.max(0, Math.floor(Math.min(left, budget * USAGE_SHARE))));
+  const usage = section('where_touched_names_are_used', usageText &&
+    'Uses outside the changed files of names this diff defines or changes, with 3 lines around each. Up to ' +
+    `${USAGE_HITS} per name.\n${usageText}`);
+  left -= usage.length;
+  const full = [];
+  const omitted = [...summarized];
+  const sized = files.filter((name) => !summarized.has(name)).map((name) => {
+    try { return { name, text: fs.statSync(path.join(repo, name)).isFile() ? fs.readFileSync(path.join(repo, name), 'utf8') : null }; }
+    catch { return { name, text: null }; } // deleted on this branch: the diff shows it
+  }).filter((f) => f.text !== null).sort((a, b) => a.text.length - b.text.length);
+  for (const { name, text } of sized) {
+    const body = section(`changed_file path="${name}"`, numbered(text));
+    if (text.includes('\0') || body.length > left) { omitted.push(name); continue; }
+    left -= body.length;
+    full.push([name, body]);
   }
-  return text;
+  full.sort(([a], [b]) => a.localeCompare(b));
+  const notShown = section('changed_files_not_shown', omitted.length &&
+    'Not shown in full, because they are generated, data, binary or too large for the budget. Read them if your role needs to:\n' + omitted.sort().join('\n'));
+  const out = head + usage + full.map(([, body]) => body).join('') + notShown + tail + '\n';
+  if (out.length > budget) console.log(`The shared context is ${out.length} characters, over the ${budget}-character budget, because the diff alone is that large.`);
+  return out;
 }
 
 // ---- where each finding came from ------------------------------------------------------------
@@ -1031,6 +1129,23 @@ async function runTriage(roles, checkpoints) {
   return out;
 }
 
+// A provider caches the shared context only once a request has read it, so roles started together
+// would each pay to read it in full, and a local server would fill it into every slot. One short
+// call per reviewer model reads it first, with as little thinking as the model allows, and then
+// every role starts at once and reads it from cache. Triage already did this for its own model.
+const WARM_EFFORT = { claude: 'low', codex: 'minimal', pi: 'off', agy: 'low' };
+async function warmCaches(configs) {
+  const key = (cfg) => [cfg.provider, cfg.command, cfg.model, ...cfg.args].join(' ');
+  const warmed = new Set([key(models.orchestrator)]);
+  const cold = configs.filter((cfg) => !warmed.has(key(cfg)) && warmed.add(key(cfg)));
+  await Promise.all(cold.map((cfg, i) => {
+    const node = makeNode(`warm-${i + 1}`, 'warm', 'Cache warm-up', cfg);
+    state.nodes[node.id] = node;
+    return runAgent(node, { ...cfg, effort: WARM_EFFORT[cfg.driver] ?? cfg.effort }, 'Return an empty findings list now. Don\'t use tools.',
+      FINDINGS_SCHEMA, { timeout: TIMEOUTS.triage });
+  }));
+}
+
 async function runRole(role, roles, assignment, checkpoints) {
   const node = state.nodes[role.id];
   let reviewer = reviewerFor(assignment.tier, assignment.side);
@@ -1544,24 +1659,8 @@ async function pipeline(roles, previous) {
   state.run.roster = { core: roles.core.length, conditional: selected.length - roles.core.length, total: roster.length };
   state.run.phase = 'review';
   save(true);
-  // A provider writes its cache for the shared context only once a request has been answered, so
-  // roles started together would each pay to write it. Run one role per reviewer model first, then
-  // the rest, which read the shared context from cache. When every role shares one provider and
-  // model there is no per-model cache to warm separately, so start them all at once.
-  const model = (r) => {
-    const cfg = reviewerFor(decisions[r.id].tier, decisions[r.id].side);
-    return `${cfg.provider} ${cfg.model} ${cfg.effort}`;
-  };
-  const providerModel = (r) => {
-    const cfg = reviewerFor(decisions[r.id].tier, decisions[r.id].side);
-    return `${cfg.provider} ${cfg.model}`;
-  };
-  const singleModel = new Set(selected.map(providerModel)).size === 1;
-  const first = singleModel ? [] : selected.filter((r, i) => selected.findIndex((other) => model(other) === model(r)) === i &&
-    selected.some((other) => other !== r && model(other) === model(r)));
-  const run = (r) => runRole(r, roles, decisions[r.id], checkpoints);
-  await runLimited(first, state.run.concurrency, run);
-  await runLimited(selected.filter((r) => !first.includes(r)), state.run.concurrency, run);
+  await warmCaches(selected.map((r) => reviewerFor(decisions[r.id].tier, decisions[r.id].side)));
+  await runLimited(selected, state.run.concurrency, (r) => runRole(r, roles, decisions[r.id], checkpoints));
 
   const findings = [];
   const attributor = makeAttributor();
