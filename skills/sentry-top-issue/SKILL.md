@@ -117,7 +117,9 @@ If no tier produced fresh candidates, print "Nothing to pick — all candidates 
 
 Phase 5 — Handoff
 
-Unless dry-run is set, invoke the fixer skill (default rm-sentry-issue-fixer) via the Skill tool. Pass the selected issue ID **plus `automatic=true`** as args — for example: `PROJECT-123 automatic=true`. The existing fixer's Phase 1 already handles a direct ID input, and a fixer such as `rm-sentry-issue-fixer` reads the `automatic` flag to run fully non-interactively and always open a PR. Callers who want a more manual run should invoke the fixer skill directly with `automatic=false` instead of going through `sentry-top-issue`.
+Unless dry-run is set, invoke the fixer skill (default rm-sentry-issue-fixer) via the Skill tool. Pass the selected issue ID **plus `automatic=true`** as args — for example: `PROJECT-123 automatic=true`. The existing fixer's Phase 1 already handles a direct ID input, and a fixer such as `rm-sentry-issue-fixer` reads the `automatic` flag to run fully non-interactively and open a PR unless it skips the issue (see below). Callers who want a more manual run should invoke the fixer skill directly with `automatic=false` instead of going through `sentry-top-issue`.
+
+If the fixer ends with `SKIPPED: <PROJECT-SHORTID> is in progress as <identifier>`, someone is already working on that error. Treat the candidate as filtered out and hand off the next one: the next survivor in the same tier, then the remaining tiers as in Phase 2 & 3. After 3 skipped candidates in one run, stop and print "Stopped after 3 skips — those candidates are already in progress in Linear." When no candidates are left, print "Nothing to pick — remaining candidates are already in progress in Linear."
 
 Terminal states and CI completion
 
@@ -127,5 +129,6 @@ Every exit path below is a **successful completion** of the skill — the skill 
 - **Nothing to pick** — all tiers exhausted with zero fresh candidates surviving the filters.
 - **Dry-run print** — a candidate was selected and printed, but `dry-run` prevented handoff.
 - **Handoff complete** — the fixer skill was invoked successfully.
+- **All handed-off candidates skipped** — the fixer skipped each one because it is already in progress in Linear.
 
 Only withhold the completion signal if the skill errors unexpectedly mid-execution (e.g., an API call fails partway through fetching/filtering). A preflight skip is not an error — it is the skill doing its job and finding that no action is warranted.
