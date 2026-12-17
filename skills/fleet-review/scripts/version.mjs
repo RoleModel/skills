@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PUBLISHED = 'https://raw.githubusercontent.com/RoleModel/rolemodel-skills/main/skills/fleet-review/SKILL.md';
+const PUBLISHED = 'https://raw.githubusercontent.com/RoleModel/skills/main/skills/fleet-review/SKILL.md';
 const TIMEOUT_MS = 3000;
 
 function versionIn(markdown) {
