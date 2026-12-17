@@ -21,7 +21,9 @@ bash skills/rm-sentry-issue-fixer/scripts/linear-api.sh \
 
 Each output line is one open issue, with the terms it matched. Issues that matched more terms come first. No output means no candidates. If the script fails, continue as if there were no match.
 
-## 3. Read at most 2 likely candidates
+## 3. Read the likely candidates
+
+Read every candidate whose `terms` include the `PROJECT-SHORTID` first, then the top function-name matches, up to 2 candidates in all unless more matched the short ID.
 
 ```bash
 bash skills/rm-sentry-issue-fixer/scripts/linear-api.sh --mode get-issue --issue-id <identifier>
