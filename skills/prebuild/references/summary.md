@@ -24,7 +24,8 @@ _<tier> · <live with <names> | async>_
 ````
 
 - One **Decisions** bullet per slide that settled something, including its
-  `choices` picks ("Orders search: Split out"). Include **Done
+  `choices` picks ("Orders search: Split out"). A choice set nobody picked
+  is an open question. Include **Done
   when** and **Risks** only when a slide surfaced them.
 - Use plain bullets for every list. The only exception is **Done when**, which
   uses checkboxes because people tick it off. Never use numbered lists.

@@ -19,6 +19,8 @@ SKILL_SCRIPTS = {"/whiteboard.js"}
 KIT_FILES = {"/diagrams.js": "text/javascript; charset=utf-8", "/diagrams.css": "text/css; charset=utf-8"}
 FONT_PATH = re.compile(r"/fonts/([\w-]+\.woff2)")
 MAX_BOARD_BYTES = 5_000_000
+BOARDS = {"stickies", "columns", "risks"}
+SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 def find_diagram_kit():
@@ -156,13 +158,84 @@ def wait_for_done(session, stage):
         time.sleep(2)
 
 
+def deck_problems(deck):
+    """What in deck.json the presenter would show wrong or drop without a word."""
+    problems = []
+    issue = deck.get("issue") or {}
+    if not (issue.get("id") and issue.get("title")):
+        problems.append("issue needs an id and a title")
+    slides = deck.get("slides")
+    if not isinstance(slides, list) or not slides:
+        return problems + ["slides must be a non-empty list"]
+    seen = set()
+    for n, slide in enumerate(slides, 1):
+        sid = slide.get("id")
+        where = f"slide {n} ({sid or 'no id'})"
+        if not isinstance(sid, str) or not SLUG.fullmatch(sid):
+            problems.append(f"{where}: id must be a kebab-case slug")
+        elif sid in seen:
+            problems.append(f"{where}: id is used twice, so both slides would share one board")
+        seen.add(sid)
+        if (sid == "picture") != (n == 1):
+            problems.append(f"{where}: the first slide, and only that one, has the id picture")
+        for key in ("topic", "question"):
+            if not str(slide.get(key) or "").strip():
+                problems.append(f"{where}: needs a {key}")
+        if sid == "picture" and not slide.get("diagram"):
+            problems.append(f"{where}: picture needs a diagram")
+        if sid != "picture" and not str((slide.get("why") or {}).get("text") or "").strip():
+            problems.append(f"{where}: needs a why with text (no gap, no slide)")
+        board = slide.get("board", "stickies")
+        if board not in BOARDS:
+            problems.append(f"{where}: board must be one of {', '.join(sorted(BOARDS))}")
+        columns = slide.get("columns", ["In", "Out"]) if board == "columns" else []
+        if not isinstance(columns, list) or not all(isinstance(c, str) and c for c in columns):
+            problems.append(f"{where}: columns must be a list of names")
+            columns = []
+        if slide.get("tones") is not None and len(slide["tones"]) != len(columns):
+            problems.append(f"{where}: tones needs one entry per column")
+        # A note whose col matches no list on the board is saved but never shown.
+        allowed = [*columns, "General"] if board == "columns" else [None]
+        for key in ("notes", "seed"):
+            for note in slide.get(key) or []:
+                if not str(note.get("text") or "").strip():
+                    problems.append(f"{where}: a {key} entry has no text")
+                if note.get("col") not in allowed:
+                    problems.append(f"{where}: {key} entry {note.get('text', '')[:30]!r} has col {note.get('col')!r}; use one of {allowed}")
+        choice_ids = set()
+        for choice in slide.get("choices") or []:
+            cid = choice.get("id")
+            if not cid or cid in choice_ids:
+                problems.append(f"{where}: each choice set needs its own id")
+            choice_ids.add(cid)
+            options = choice.get("options")
+            if not isinstance(options, list) or len(options) < 2 or len(set(options)) != len(options):
+                problems.append(f"{where}: choice {cid!r} needs two or more different options")
+    return problems
+
+
+def check_deck(session):
+    try:
+        deck = json.loads((session / "deck.json").read_bytes())
+    except (OSError, ValueError) as error:
+        sys.exit(f"deck.json can't be read: {error}")
+    problems = deck_problems(deck)
+    if problems:
+        sys.exit("deck.json has problems:\n  " + "\n  ".join(problems))
+    print(f"deck.json OK: {len(deck['slides'])} slides")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Serve a prebuild session: deck.json in, board.json and photos/ out.")
     parser.add_argument("session_dir")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--wait", choices=["feedback", "owner", "live"], help="don't serve; exit once that pass is handed back")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--wait", choices=["feedback", "owner", "live"], help="don't serve; exit once that pass is handed back")
+    mode.add_argument("--check", action="store_true", help="don't serve; check deck.json and exit non-zero on problems")
     args = parser.parse_args()
 
+    if args.check:
+        return check_deck(Path(args.session_dir).expanduser().resolve())
     if args.wait:
         return wait_for_done(Path(args.session_dir).expanduser().resolve(), args.wait)
 

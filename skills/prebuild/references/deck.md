@@ -2,7 +2,8 @@
 
 The presenter reads `~/.prebuild/<ISSUE-ID>/deck.json` and writes everything
 the team adds to `board.json` next to it. Never edit `board.json` by hand
-while a session is running.
+while a session is running. Check it with `serve.py <session> --check` after
+every write.
 
 ```json
 {
@@ -89,6 +90,7 @@ window. Nothing else goes on it.
   shows as a row of buttons above the board; clicking the picked one again
   clears it. Picks save to `board.json` as `slides.<id>.choices.<choice id>`.
   The board stays, for the reasoning. Never pre-pick one, at any assist level.
+  A set nobody picked counts as Open, so the live pass shows it.
   ```json
   "choices": [{"id": "fit", "label": "Orders search", "options": ["In this card", "Split out"]}]
   ```

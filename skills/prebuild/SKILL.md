@@ -138,50 +138,28 @@ If neither is set, use `interviewer`.
   `notes`.
 
 ### Owner reviews the deck
-Open `http://localhost:8765/?feedback`. A banner marks it as deck review: the
-slides work exactly as in the pass, but answers aren't saved, and a blue box
-on each slide takes feedback (what to cut, reword or regroup). The owner then
-presses **Send feedback** or **Approve the deck** on the last
-slide. Wait with `serve.py <session> --wait feedback` in the background. On
-exit, read `board.json`: `review` is `polish` or `approved`, and
-`feedback.<slide id>.notes` holds the feedback (`_wrapup` is deck-wide).
-To polish, rewrite `deck.json` and keep each slide's id; the page reloads,
-clears the feedback on the slides you changed, and you wait again. Once it's
-approved, the same page becomes the owner pass.
-
-## 2. Session: owner pass first, then live on what's still Open
-
-Start the server in the background, if the render check hasn't already:
+First run `serve.py <session> --check` and fix what it reports (duplicate
+ids, a missing `why`, notes in a column that doesn't exist, malformed
+`choices`). Then start the server in the background, if the render check hasn't already:
 
 ```bash
 python3 <this skill's folder>/serve.py ~/.prebuild/<ISSUE-ID> --port 8765
 ```
 
-If port 8765 is taken, pick another and use it in the URLs below.
+If port 8765 is taken, pick another and use it in the URLs. Open
+`http://localhost:8765/?feedback` and loop on the owner's feedback until they
+approve the deck. Read `references/session.md` for how each pass runs and
+hands back.
 
-### 2a. Owner pass (async, owner alone)
-Approving the deck moves the page to `http://localhost:8765/`; otherwise open
-it in your client's browser pane if it has one, or with `open` if not. Tell the owner to go through every slide alone, answer
-what they can on the boards, write anything they can't settle as an **Open
-question** (a note ending in `?` is one), and press **I'm done** on the
-wrap-up slide. Everything saves as they go. The whiteboard is in
-`references/whiteboard.md` if they ask. Then run `serve.py <session> --wait
-owner` in the background; it exits when they press it. Saying "done" in chat
-works too.
+## 2. Session: owner pass first, then live on what's still Open
 
-### 2b. Live session, only if something is Open
-Read `board.json` and count the Open notes per slide, ignoring untouched
-drafts. If none are Open, say so and go straight to wrap-up. Otherwise list
-them in chat (slide and note, one bullet each) and ask whether to run a live
-session with a teammate now or wrap up with them as open questions. With
-`--async`, skip the question and wrap up.
+**2a. Owner pass** (async, owner alone) at `/`: they answer what they can,
+write what they can't settle as Open questions, and press **I'm done**.
 
-For a live session, open `http://localhost:8765/?open`. It shows only slides
-with Open notes, with settled notes dimmed. Tell them to talk through each
-one, turn **Open** off and add the answer once it's settled, and press
-**I'm done** at the end (wait with `--wait live`). Anything still Open
-becomes an open question. If they use Granola, it's worth recording. Then
-stay quiet unless asked directly.
+**2b. Live session** at `?open`, only if Open notes or unpicked `choices`
+remain: list them in chat and ask whether to run it with a teammate now or
+wrap up with them as open questions (`--async` skips the question). Anything
+still Open after it becomes an open question.
 
 ## 3. Wrap-up (Claude)
 
@@ -217,6 +195,3 @@ owner has chosen, the skill is done.
   `"${ref}:app/…"`.
 - Each side of a `compare` gets half the column, so keep about three boxes
   across per layer per side, or it fails `diagramCheck()`.
-
-If someone wants to share the notes before the summary exists, the
-presenter's wrap-up screen has its own **Copy as Markdown** button.

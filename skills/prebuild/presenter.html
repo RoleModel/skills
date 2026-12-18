@@ -134,6 +134,11 @@
     content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%;
     background: var(--warn); box-shadow: 0 0 0 2px var(--paper);
   }
+  .pb-steps li.has-feedback .num::before {
+    content: ""; position: absolute; top: -2px; left: -2px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--link); box-shadow: 0 0 0 2px var(--paper);
+  }
+  .pb-steps li.is-updated .num { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--link); }
   .pb-steps li.current button { color: var(--ink); }
   .pb-steps li.current .num { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .pb-steps button { position: relative; }
@@ -537,6 +542,16 @@ const freshState = slide => ({
 const slideState = slide => feedbackMode ? (scratch[slide.id] ||= freshState(slide)) : board.slides[slide.id];
 const reviewIndex = () => slides.length;
 const hasOpen = slide => slideState(slide).notes.some(n => n.open && !n.draft);
+const unpicked = slide => (slide.choices || []).filter(c => !slideState(slide).choices?.[c.id]);
+const needsTalk = slide => hasOpen(slide) || unpicked(slide).length > 0;
+const openLines = slide => [
+  ...slideState(slide).notes.filter(n => n.open && !n.draft).map(n => n.text),
+  ...unpicked(slide).map(c => `${c.label || c.id}: no pick yet`),
+];
+// Slides Claude changed since the owner last sent feedback, so they know what to look at again.
+const updated = new Set();
+const composerDrafts = new Map();
+let sendButton = null;
 
 function save() {
   if (!openOnly && !feedbackMode) board.index = index;
@@ -610,7 +625,7 @@ function setupSlides() {
   for (const slide of deck.slides) {
     board.slides[slide.id] ||= freshState(slide);
   }
-  slides = openOnly ? deck.slides.filter(hasOpen) : deck.slides;
+  slides = openOnly ? deck.slides.filter(needsTalk) : deck.slides;
   document.getElementById("issue").textContent = `${deck.issue.id} · ${deck.issue.title}`;
   document.title = `Pre-build · ${deck.issue.id}`;
 }
@@ -633,8 +648,10 @@ async function reloadDeckIfChanged() {
       if (before.get(slide.id) !== JSON.stringify(slide)) {
         if (board.feedback[slide.id]) board.feedback[slide.id].notes = [];
         delete scratch[slide.id];
+        updated.add(slide.id);
       }
     }
+    syncBanner();
     if (board.feedback[WRAPUP.id]) board.feedback[WRAPUP.id].notes = [];
     if (board.done) delete board.done.feedback;
     delete board.review;
@@ -905,6 +922,7 @@ function renderColumn(slide, col, tone) {
   dropZone(slide, list, col);
   const add = el("textarea", { className: "pb-add pb-grow", rows: 1, placeholder: col && col !== GENERAL ? `Add to ${col}…` : "Write a note…", ariaLabel: "New note" });
   add.dataset.col = col ?? "";
+  add.dataset.key = `${slide.id}|${col ?? ""}`;
   const noteKind = el("button", { className: "pb-kind", type: "button", textContent: "Note" });
   const questionKind = el("button", { className: "pb-kind question", type: "button", textContent: "Open question" });
   const addButton = el("button", { className: "pb-add-btn", type: "button", textContent: "Add" });
@@ -983,6 +1001,15 @@ function syncNotesChip(pulse = false) {
 addEventListener("scroll", () => syncNotesChip(), { passive: true });
 addEventListener("resize", () => syncNotesChip());
 
+// Text typed but not yet added survives a redraw: a deck reload after a polish, a theme change, a removed note.
+function stashDrafts() {
+  document.querySelectorAll(".pb-add[data-key]").forEach(add => {
+    const draft = add.draft();
+    if (draft.text.trim()) composerDrafts.set(add.dataset.key, draft);
+    else composerDrafts.delete(add.dataset.key);
+  });
+}
+
 function renderBoard(slide, focusCol) {
   const target = document.getElementById("board");
   const columns = slide.board === "columns" ? slide.columns || ["In", "Out"] : [null];
@@ -992,10 +1019,7 @@ function renderBoard(slide, focusCol) {
   const photos = slideState(slide).photos;
   const pin = document.getElementById("pin");
   const adds = () => [...target.querySelectorAll(".pb-add"), ...pin.querySelectorAll(".pb-add")];
-  const drafts = target.dataset.slide === slide.id
-    ? new Map(adds().map(add => [add.dataset.col, add.draft()]))
-    : new Map();
-  target.dataset.slide = slide.id;
+  stashDrafts();
   const columnsBoard = slide.board === "columns";
   target.replaceChildren(...[
     !columnsBoard && el("div", { className: "pb-block-head" }, el("p", { className: "pb-label", textContent: "Notes" }), !feedbackMode && addPhoto),
@@ -1023,7 +1047,7 @@ function renderBoard(slide, focusCol) {
   notesChip = { slide, chip, target, pin };
   syncNotesChip();
   pin.hidden = false;
-  adds().forEach(add => { if (drafts.has(add.dataset.col)) add.restore(drafts.get(add.dataset.col)); });
+  adds().forEach(add => { if (composerDrafts.has(add.dataset.key)) add.restore(composerDrafts.get(add.dataset.key)); });
   target.querySelectorAll(".pb-grow").forEach(autosize);
   pin.querySelectorAll(".pb-grow").forEach(autosize);
   if (focusCol !== undefined) adds().find(add => add.dataset.col === String(focusCol ?? ""))?.focus();
@@ -1241,14 +1265,21 @@ function pickPhoto(slide) {
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+    const saved = document.getElementById("saved");
+    let blob;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+    } catch {
+      saved.textContent = `Couldn't read ${file.name}. Try a JPEG or PNG.`;
+      return;
+    }
     const name = `${slide.id}-${Date.now()}.jpg`;
-    const res = await fetch(`photos/${name}`, { method: "POST", body: blob });
-    if (!res.ok) { document.getElementById("saved").textContent = "Photo not saved"; return; }
+    const res = await fetch(`photos/${name}`, { method: "POST", body: blob }).catch(() => null);
+    if (!res?.ok) { saved.textContent = "Photo not saved — is the server running?"; return; }
     slideState(slide).photos.push(name);
     save(); renderDots();
     if (isShowing(slide)) renderBoard(slide);
@@ -1284,23 +1315,30 @@ const picks = slide => (slide.choices || []).filter(c => slideState(slide).choic
 function renderFeedback(slide) {
   const store = board.feedback[slide.id];
   const list = el("ul", { className: "pb-fb-list" });
-  const draw = () => list.replaceChildren(...store.notes.map(note => {
-    const remove = el("button", { className: "pb-act", type: "button", textContent: "Remove" });
-    remove.addEventListener("click", () => { store.notes.splice(store.notes.indexOf(note), 1); save(); draw(); });
-    return el("li", {}, el("span", { textContent: note.text }), remove);
-  }));
+  const draw = () => {
+    list.replaceChildren(...store.notes.map(note => {
+      const remove = el("button", { className: "pb-act", type: "button", textContent: "Remove" });
+      remove.addEventListener("click", () => { store.notes.splice(store.notes.indexOf(note), 1); save(); draw(); renderDots(); });
+      return el("li", {}, el("span", { textContent: note.text }), remove);
+    }));
+    syncSend();
+  };
   const input = el("textarea", { className: "pb-add pb-grow", rows: 1, ariaLabel: "Feedback",
     placeholder: slide === WRAPUP ? "Anything about the deck as a whole?" : "What should change on this slide?" });
+  input.dataset.key = `feedback|${slide.id}`;
+  input.draft = () => ({ text: input.value });
+  input.restore = draft => { input.value = draft.text; };
+  if (composerDrafts.has(input.dataset.key)) input.restore(composerDrafts.get(input.dataset.key));
   const add = () => {
     const text = input.value.trim();
     if (!text) return;
     store.notes.push({ id: uid(), text });
     input.value = "";
     autosize(input);
-    save(); draw();
+    save(); draw(); renderDots();
   };
   input.commitPending = add;
-  input.addEventListener("input", () => autosize(input));
+  input.addEventListener("input", () => { autosize(input); syncSend(); });
   input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
   const button = el("button", { className: "pb-add-btn", type: "button", textContent: "Add" });
   button.addEventListener("click", add);
@@ -1341,7 +1379,7 @@ function toMarkdown() {
     const rating = n.likelihood || n.impact ? ` (likelihood ${n.likelihood || "?"}, impact ${n.impact || "?"})` : "";
     return `- ${indent(`${n.col ? `${n.col}: ` : ""}${n.text}${rating}${n.open ? " _(open)_" : ""}`)}`;
   };
-  const open = [...deck.slides, WRAPUP].flatMap(s => kept(s).filter(n => n.open).map(n => `- ${s.topic}: ${indent(n.text)}`));
+  const open = [...deck.slides, WRAPUP].flatMap(s => openLines(s).map(text => `- ${s.topic}: ${indent(text)}`));
   const missing = kept(WRAPUP);
   const sections = deck.slides.map(s => {
     const notes = kept(s);
@@ -1385,8 +1423,8 @@ async function copyMarkdown(button) {
   setTimeout(() => { button.textContent = "Copy as Markdown"; }, 2000);
 }
 
-function renderReview() {
-  const open = [...deck.slides, WRAPUP].flatMap(s => slideState(s).notes.filter(n => n.open && !n.draft).map(n => `${s.topic}: ${n.text}`));
+function reviewSummary() {
+  const open = [...deck.slides, WRAPUP].flatMap(s => openLines(s).map(text => `${s.topic}: ${text}`));
   const sections = deck.slides.map(s => {
     const { notes, photos } = slideState(s);
     const kept = generalLast(notes.filter(n => !n.draft));
@@ -1398,6 +1436,10 @@ function renderReview() {
   const openBlock = block("Open questions", el("span", { className: "pb-count", textContent: String(open.length) }),
     open.length ? el("ul", {}, open.map(t => el("li", { className: "is-open", textContent: t }))) : el("p", { className: "pb-empty", textContent: "None flagged" }));
   openBlock.classList.add("pb-open-block");
+  return [openBlock, ...sections];
+}
+
+function renderReview() {
   if (feedbackMode) return [
     renderFeedback(WRAPUP),
     el("p", { className: "pb-step", textContent: "Wrap-up" }),
@@ -1415,7 +1457,7 @@ function renderReview() {
     el("h2", { className: "pb-question", textContent: openOnly && !slides.length
       ? "Nothing is left open. Anything missing?" : WRAPUP.topic }),
     el("section", { className: "pb-block pb-board", id: "board" }),
-    el("div", { className: "pb-review" }, openBlock, sections),
+    el("div", { className: "pb-review", id: "review" }, reviewSummary()),
     el("div", { className: "pb-review-foot" },
       el("p", { className: "pb-empty", textContent: "Everything is saved. Press I'm done to hand it to Claude, or copy the notes to share them now." }),
       el("div", { className: "pb-pin-bar" }, copyButton(), doneButton())),
@@ -1441,8 +1483,10 @@ function doneButton() {
 function reviewButton(outcome, label) {
   const button = el("button", { className: outcome === "polish" ? "pb-btn primary" : "pb-btn", type: "button", textContent: label });
   if (board.review === outcome) button.textContent = outcome === "polish" ? "Sent · Claude is polishing" : "Approved";
+  if (outcome === "polish") sendButton = button;
   button.addEventListener("click", async () => {
     commitPendingNotes();
+    if (outcome === "polish") { updated.clear(); syncBanner(); }
     board.review = outcome;
     board.done = { ...board.done, feedback: new Date().toISOString() };
     render();
@@ -1450,6 +1494,23 @@ function reviewButton(outcome, label) {
     if (outcome === "approved") location.href = location.pathname;
   });
   return button;
+}
+
+const hasFeedback = () => [...deck.slides, WRAPUP].some(s => board.feedback[s.id]?.notes.length) ||
+  [...document.querySelectorAll(".pb-feedback .pb-add")].some(input => input.value.trim());
+
+function syncSend() {
+  if (!sendButton?.isConnected) return;
+  sendButton.disabled = !hasFeedback();
+  sendButton.title = sendButton.disabled ? "Write some feedback first, or approve the deck" : "";
+}
+
+const BANNER_NOTE = document.querySelector("#banner span").textContent;
+function syncBanner() {
+  const n = updated.size;
+  document.querySelector("#banner span").textContent = n
+    ? `Claude updated ${n} slide${n > 1 ? "s" : ""} from your feedback, ringed in blue above. Check ${n > 1 ? "them" : "it"}, then send more feedback or approve.`
+    : BANNER_NOTE;
 }
 
 function copyButton() {
@@ -1461,10 +1522,13 @@ function copyButton() {
 function render() {
   whiteboardPanels.forEach(panel => panel.unmount());
   whiteboardPanels.clear();
+  stashDrafts();
   const main = document.getElementById("main");
   const onReview = index === reviewIndex();
   const slide = slides[index];
   main.replaceChildren(...(onReview ? renderReview() : renderSlide(slide)).filter(Boolean));
+  main.querySelectorAll(".pb-feedback .pb-grow").forEach(autosize);
+  syncSend();
   main.dataset.dir = direction;
   main.classList.remove("is-entering");
   void main.offsetWidth;
@@ -1485,13 +1549,19 @@ function renderDots() {
     const state = s && slideState(s);
     const touched = state && (state.notes.some(n => !n.draft) || state.photos.length || hasDrawing(state.whiteboard) || picks(s).length);
     const topic = s?.topic || "Wrap-up";
-    const button = el("button", { type: "button", ariaLabel: s ? `${i + 1}. ${topic}` : topic, ariaCurrent: i === index ? "step" : null },
+    const isUpdated = s && updated.has(s.id);
+    const hasFeedbackHere = feedbackMode && board.feedback[(s || WRAPUP).id]?.notes.length > 0;
+    const label = [s ? `${i + 1}. ${topic}` : topic, isUpdated && "updated", hasFeedbackHere && "has feedback"].filter(Boolean).join(", ");
+    const button = el("button", { type: "button", ariaLabel: label, ariaCurrent: i === index ? "step" : null },
       el("span", { className: "num", ariaHidden: "true", textContent: !s ? "⚑" : touched && i !== index ? "✓" : String(i + 1) }),
-      el("span", { className: "t", textContent: topic }));
+      el("span", { className: "t", textContent: isUpdated ? `${topic} · updated` : topic }));
     button.addEventListener("click", () => go(i));
-    return el("li", { className: [i === index && "current", touched && "touched", s && hasOpen(s) && "has-open"].filter(Boolean).join(" ") }, button);
+    const open = s && (openOnly ? needsTalk(s) : hasOpen(s));
+    return el("li", { className: [i === index && "current", touched && "touched", open && "has-open",
+      isUpdated && "is-updated", hasFeedbackHere && "has-feedback"].filter(Boolean).join(" ") }, button);
   });
   document.getElementById("dots").replaceChildren(...steps);
+  if (!feedbackMode && index === reviewIndex()) document.getElementById("review")?.replaceChildren(...reviewSummary());
 }
 
 const resolvedTheme = () => document.documentElement.dataset.theme ||
