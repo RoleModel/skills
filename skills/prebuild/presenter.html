@@ -552,6 +552,10 @@ const openLines = slide => [
 const updated = new Set();
 const composerDrafts = new Map();
 let sendButton = null;
+let reviewFailed = null;
+// Older pages saved each slide's starting notes during deck review; those go stale once Claude polishes the deck.
+const onlyFromDeck = state => !state.photos?.length && !state.whiteboard && !Object.keys(state.choices || {}).length &&
+  state.notes.every(n => n.draft || n.from);
 
 function save() {
   if (!openOnly && !feedbackMode) board.index = index;
@@ -570,17 +574,19 @@ async function send({ leaving = false } = {}) {
   const request = fetch("board.json", { method: "PUT", body: JSON.stringify(board, null, 2), keepalive: leaving });
   if (leaving) return;
   const saved = document.getElementById("saved");
-  let message;
+  let message, ok = false;
   try {
     const res = await request;
+    ok = res.ok;
     // A 409 on an older save only means a newer one of ours won; on the newest it means another tab wrote the board.
     message = res.ok ? "All changes saved" : res.status === 409 ? "Not saved — the board changed in another tab. Reload to see it." : "Not saved";
   } catch {
     message = "Not saved — is the server running?";
   }
-  if (rev !== lastSentRev) return;
+  if (rev !== lastSentRev) return ok;
   saved.textContent = message;
   saved.classList.remove("is-busy");
+  return ok;
 }
 
 const commitPendingNotes = () => {
@@ -622,9 +628,8 @@ function setupSlides() {
   board.slides[WRAPUP.id] ||= { notes: [], photos: [] };
   board.feedback ||= {};
   for (const slide of [...deck.slides, WRAPUP]) board.feedback[slide.id] ||= { notes: [], photos: [] };
-  for (const slide of deck.slides) {
-    board.slides[slide.id] ||= freshState(slide);
-  }
+  // Deck review never saves answers, so the owner pass starts from the approved deck, not the first draft.
+  if (!feedbackMode) for (const slide of deck.slides) board.slides[slide.id] ||= freshState(slide);
   slides = openOnly ? deck.slides.filter(needsTalk) : deck.slides;
   document.getElementById("issue").textContent = `${deck.issue.id} · ${deck.issue.title}`;
   document.title = `Pre-build · ${deck.issue.id}`;
@@ -1471,9 +1476,12 @@ function doneButton() {
   const show = () => { button.textContent = board.done?.[stage] ? "Done · Claude has it" : "I'm done"; };
   button.addEventListener("click", async () => {
     commitPendingNotes();
+    const before = board.done;
     board.done = { ...board.done, [stage]: new Date().toISOString() };
     show();
-    await send();
+    if (await send()) return;
+    board.done = before;
+    button.textContent = "Not saved · try again";
   });
   show();
   return button;
@@ -1483,15 +1491,24 @@ function doneButton() {
 function reviewButton(outcome, label) {
   const button = el("button", { className: outcome === "polish" ? "pb-btn primary" : "pb-btn", type: "button", textContent: label });
   if (board.review === outcome) button.textContent = outcome === "polish" ? "Sent · Claude is polishing" : "Approved";
+  if (reviewFailed === outcome) button.textContent = "Not saved · try again";
   if (outcome === "polish") sendButton = button;
   button.addEventListener("click", async () => {
     commitPendingNotes();
-    if (outcome === "polish") { updated.clear(); syncBanner(); }
+    const before = { review: board.review, done: board.done, slides: board.slides };
+    if (outcome === "approved") board.slides = Object.fromEntries(Object.entries(board.slides).filter(([id, state]) => id === WRAPUP.id || !onlyFromDeck(state)));
     board.review = outcome;
     board.done = { ...board.done, feedback: new Date().toISOString() };
+    reviewFailed = null;
     render();
-    await send();
-    if (outcome === "approved") location.href = location.pathname;
+    if (await send()) {
+      if (outcome === "approved") location.href = location.pathname;
+      else { updated.clear(); syncBanner(); renderDots(); }
+      return;
+    }
+    Object.assign(board, before);
+    reviewFailed = outcome;
+    render();
   });
   return button;
 }
