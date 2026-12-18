@@ -48,16 +48,23 @@ export function usageFrom(driver, ev) {
     return { input: Math.max(0, (u.input_tokens || 0) - cached), cache_write: 0, cache_read: cached,
       output: u.output_tokens || 0, cost_usd: 0 };
   }
+  // Pi reports usage on each assistant message, with a cost from its own model catalog.
+  if (driver === 'pi' && ev.type === 'message_end' && ev.message?.role === 'assistant' && ev.message.usage) {
+    const u = ev.message.usage;
+    return { input: u.input || 0, cache_write: u.cacheWrite || 0, cache_read: u.cacheRead || 0,
+      output: u.output || 0, cost_usd: 0, listed_cost: u.cost?.total || 0 };
+  }
   return null;
 }
 
 // cost_usd is what Claude reports. cost_estimated_usd adds the list price of other providers' tokens
-// from the model map's prices, and unpriced counts tokens of models with no price there.
+// from the model map's prices, or Pi's own price when the map has none, and unpriced counts tokens with no price.
 const TOKEN_KEYS = ['input', 'cache_write', 'cache_read', 'output', 'cost_usd', 'cost_estimated_usd', 'unpriced'];
 
 export function priceUsage(cfg, usage) {
   if (cfg.driver === 'claude') return { ...usage, cost_estimated_usd: usage.cost_usd, unpriced: 0 };
   const p = cfg.price;
+  if (!p && usage.listed_cost) return { ...usage, cost_estimated_usd: usage.listed_cost, unpriced: 0 };
   if (!p) return { ...usage, cost_estimated_usd: 0, unpriced: total(usage) };
   const cost = ((usage.input + usage.cache_write) * p.input + usage.cache_read * (p.cached_input ?? p.input) + usage.output * p.output) / 1e6;
   return { ...usage, cost_estimated_usd: cost, unpriced: 0 };
