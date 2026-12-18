@@ -192,7 +192,7 @@ spec for a user from another org". The reviewer chooses **Add** or **Ignore**.
   sections stay one sentence. When the review is submitted, the visuals of every
   recommendation said yes to (recordings aside) are drawn as PNGs and posted
   in one PR comment after the review, under each recommendation's title, so
-  the author sees them too. That includes recommendations with no comments,
+  the author sees them too, unless the reviewer leaves them out on Submit. That includes recommendations with no comments,
   such as questions that go into the summary.
 - **`checks`**: ids of feature checks (`overview.feature.checks`, each with an
   `id`) that this recommendation bears on, such as a check that a user from
