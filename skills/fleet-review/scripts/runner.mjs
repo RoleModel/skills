@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fleet review runner: runs the review pipeline deterministically and serves a live view.
 //
-//   node runner.mjs preflight [--base <ref>]   check there is a diff to review; prints branch, base, size
+//   node runner.mjs preflight [--base <ref>]   check there is a diff to review; prints branch, base, size, skill updates
 //   node runner.mjs start [--base <ref>]       run the pipeline and serve the live view
 //   node runner.mjs resume                    continue the latest incomplete run on the same diff
 //   node runner.mjs wait [--run-dir <path>] [--timeout <sec>]  wait for a run's report (latest by default)
@@ -20,6 +20,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveModels } from './providers.mjs';
 import { addUsage, diffPath, knownGroupIds, markPayload, newTelemetryId, priceUsage, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
+import { versionNotice } from './version.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1703,7 +1704,7 @@ function status() {
   console.log(`Phase: ${r.phase}\nBranch: ${r.branch} vs ${r.base}\nStarted: ${new Date(r.startedAt).toLocaleString()}\nLive view: ${r.url || '(not up)'}\nRun dir: ${latest.runDir}`);
 }
 
-function preflight() {
+async function preflight() {
   const context = sourceContext();
   const d = reviewInput(context);
   if (!d.patch.trim()) {
@@ -1719,6 +1720,7 @@ function preflight() {
   if (context.pullRequest) console.log(`Pull request: ${context.pullRequest.url}`);
   const issues = linearReferences(context, d);
   if (issues.length) console.log(`Possible Linear issues: ${issues.join(', ')}`);
+  console.log(await versionNotice(path.dirname(SCRIPT_DIR)));
 }
 
 async function mark() {
@@ -1744,7 +1746,7 @@ try {
   else if (cmd === 'resume') await start(prepareResume());
   else if (cmd === 'wait') process.exitCode = await wait();
   else if (cmd === 'status') status();
-  else if (cmd === 'preflight') preflight();
+  else if (cmd === 'preflight') await preflight();
   else if (cmd === 'mark') await mark();
   else { console.log('Usage: runner.mjs preflight|start|resume|wait|status|mark [--base <ref>] [--pr <number-or-url>] [--context <file>] [--providers <list>] [--lead <provider>] [--model-map <file>] [--include-fixes] [--no-telemetry] [--run-dir <path>] [--timeout <sec>] [--posted <ids>] [--fixed <ids>] [--dismissed <ids>]'); process.exit(64); }
 } catch (e) {
