@@ -669,6 +669,18 @@ body.submitting header .diffonly{display:none}
 .svrecs li.no{color:var(--ink-3);text-decoration:line-through}
 .svrecs li.yes{color:var(--ink)}
 .svrecs li.yes code,.svrecs li.no code{color:inherit}
+.svextra.off .chead{color:var(--ink-3)}
+.svextra.off .chead b{color:var(--ink-3);text-decoration:line-through}
+.svextra .editor{max-width:none;margin:4px 0 10px}
+.svxstale{font-size:14px;color:var(--warn);margin:0 0 8px}
+.svref{display:flex;gap:10px;align-items:baseline;font-size:13.5px;color:var(--ink-3);padding:0 0 4px 14px}
+.svref.off{font-style:italic}
+.svref button{padding:2px 9px;font-size:12.5px}
+.svdiag{margin:10px 0 18px}
+.svdhead{display:flex;gap:8px;align-items:baseline;font-size:14.5px;cursor:pointer;margin-bottom:6px}
+.svdiag .diagram{border-top:0;padding-top:0}
+.svdiag.off .svdhead{color:var(--ink-3)}
+.svdiag.off .diagram{opacity:.35;max-height:120px;overflow:hidden}
 .svexport{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:28px}
 .svexlbl{font-size:14px;color:var(--ink-3)}
 .svexport button{font-size:13px;padding:4px 10px}

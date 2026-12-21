@@ -128,10 +128,21 @@ In the page:
     buttons shows `pbpaste | node <scripts>/submit-review.cjs -` with **Copy
     command**: copy the review, then the command, and run it, so the JSON
     never lands in the terminal;
+  - **Added to your summary**: each section the page adds to the summary
+    (From my last review, Recommendations, Feature concerns), as it will post. **Edit** opens it in
+    place, **Remove** leaves it out (**Put back** undoes that), and **Reset**
+    drops an edit. An edit keeps the text it started from, so when a later
+    decision changes that text the section says it may be out of date;
   - the comments (with their code; replies quote what they answer,
     pending suggestions can be accepted or dismissed, and **Edit** opens the
-    editor in place), recommendations, feature checks and auto-reviewed files,
-    each folded with its counts in the heading;
+    editor in place). The first comment of a recommendation with diagrams
+    shows the "See diagram N below." line that will be added to it, with
+    **Leave out**;
+  - **Diagrams** (served pages with a PR): every diagram that will post in the
+    comment after the review, each with a checkbox to leave it out. The
+    numbers and "See diagram" lines follow what is left;
+  - recommendations, feature checks and auto-reviewed files, each folded with
+    its counts in the heading;
   - an Export row: **Copy as Markdown** (to hand the review to an agent or
     paste it anywhere) and **Copy as JSON** (for `submit-review.cjs`).
 
