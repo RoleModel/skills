@@ -4,7 +4,7 @@ description: Runs a multi-agent code review of the current branch and shows prog
 disable-model-invocation: true
 metadata:
   author: rolemodelsoftware
-  version: "1.5.1"
+  version: "1.5.2"
   triggers: "run fleet review, fleet review this branch, run a fleet review against main"
 ---
 
