@@ -16,7 +16,7 @@
       "focused": ["gpt-6.1-terra", "medium", "Terra"],
       "standard": ["gpt-6.1-terra", "high", "Terra"],
       "orchestrator": ["gpt-6.2-sol", "high", "Sol"],
-      "second-opinion": ["gpt-6-astra", "medium", "Astra"]
+      "second-opinion": ["gpt-6.3-astra", "medium", "Astra 6.3"]
     },
     "prices": {
       "gpt-6.1-terra": { "input": 1, "cached_input": 0.05, "output": 5 },
@@ -28,8 +28,8 @@
     "command": "agy",
     "driver": "agy",
     "tiers": {
-      "focused": ["gemini-4-neon-medium", "medium", "Gemini 4 Neon"],
-      "standard": ["gemini-4-neon-medium", "medium", "Gemini 4 Neon"],
+      "focused": ["gemini-helium-high", "high", "Gemini Helium"],
+      "standard": ["gemini-helium-xhigh", "xhigh", "Gemini Helium"],
       "orchestrator": ["gemini-4-neon-high", "high", "Gemini 4 Neon"],
       "second-opinion": ["gemini-4-neon-xhigh", "xhigh", "Gemini 4 Neon"]
     }
