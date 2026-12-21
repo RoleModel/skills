@@ -3,9 +3,9 @@
     "command": "claude",
     "driver": "claude",
     "tiers": {
-      "focused": ["claude-sonnet-5-5", "medium", "Sonnet 5.5"],
-      "standard": ["claude-sonnet-5-5", "high", "Sonnet 5.5"],
-      "orchestrator": ["claude-opus-5-5", "medium", "Opus 5.5"],
+      "focused": ["claude-sonnet-5-6", "medium", "Sonnet 5.6"],
+      "standard": ["claude-sonnet-5-6", "high", "Sonnet 5.6"],
+      "orchestrator": ["claude-opus-5-6", "medium", "Opus 5.6"],
       "second-opinion": ["claude-fable-5-2", "medium", "Fable 5.2"]
     }
   },
