@@ -111,7 +111,7 @@ function quiet(command, args, cwd) {
 // The SKILL.md version plus a hash of everything that shapes a run, so tuning changes are comparable.
 function skillVersion(skillDir) {
   const version = installedVersion(skillDir);
-  const files = ['scripts/runner.mjs', 'scripts/providers.mjs', 'scripts/roles.json', 'scripts/models.json',
+  const files = ['scripts/runner.mjs', 'scripts/evidence.mjs', 'scripts/providers.mjs', 'scripts/roles.json', 'scripts/models.json',
     ...fs.readdirSync(path.join(skillDir, 'templates')).sort().map((f) => `templates/${f}`)];
   const h = createHash('sha256');
   for (const f of files) { try { h.update(f).update(fs.readFileSync(path.join(skillDir, f))); } catch {} }
