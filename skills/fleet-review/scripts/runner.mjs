@@ -537,7 +537,7 @@ function startServer() {
 // ---- running agents -------------------------------------------------------------------------
 const children = new Set();
 const quotaErrors = new Map();
-const QUOTA_ERROR = /out of credits|hit your (?:\w+ )?limit|weekly usage limit|usage limit reached/i;
+const QUOTA_ERROR = /out of credits|hit your (?:[\w-]+ )?limit|weekly usage limit|usage limit reached/i;
 
 function activity(node, text) {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
