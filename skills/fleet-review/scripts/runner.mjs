@@ -588,6 +588,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     let args;
     let lastFile = null;
     let sessionId = null;
+    const extraEnv = {};
     const resume = session?.resume;
     if (cfg.driver === 'claude') {
       const tools = ['Read', 'Grep', 'Glob', 'Bash'];
@@ -597,8 +598,16 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
         '--json-schema', JSON.stringify(schema), '--permission-mode', 'dontAsk',
         '--allowedTools', ...tools, '--disallowedTools', ...disabled,
         '--strict-mcp-config'];
+      // Every turn re-sends the definitions of every available tool and skill. A read-only stage uses
+      // only these, so load nothing else.
+      if (access === 'read-only') args.push('--tools', tools.join(','));
       if (resume) args.push('--resume', resume);
-      else if (!session) args.push('--no-session-persistence');
+      else if (!session) {
+        args.push('--no-session-persistence');
+        // Nothing continues this session, so skip the one-hour cache, which costs more to write.
+        // The orchestrator keeps it: its next turn can come long after the reviewers start.
+        extraEnv.FORCE_PROMPT_CACHING_5M = '1';
+      }
       if (cfg.effort) args.push('--effort', cfg.effort);
       for (const d of addDirs) args.push('--add-dir', d);
     } else if (cfg.driver === 'codex') {
@@ -655,7 +664,7 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     const promptFile = path.join(runDir, 'agents', `${tag}.prompt.md`);
     fs.appendFileSync(promptFile, (fs.existsSync(promptFile) ? '\n\n---\n\n' : '') + prompt);
     const log = fs.createWriteStream(path.join(runDir, 'agents', `${tag}.jsonl`), { flags: 'a' });
-    const child = spawn(cfg.command, args, { cwd, env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(cfg.command, args, { cwd, env: { ...cleanEnv(), ...extraEnv }, stdio: ['pipe', 'pipe', 'pipe'] });
     children.add(child);
     let output = null;
     let error = null;
