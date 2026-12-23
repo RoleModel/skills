@@ -922,7 +922,7 @@ async function runTriage(roles, checkpoints) {
   const node = state.nodes.triage;
   const out = Object.fromEntries(roles.core.map((r) => [r.id, {
     applies: true, tier: 'standard', side: 'lead', reviewer: models.standard.label,
-    reason: 'Core review role.', needsContext: Boolean(r.needsContext),
+    reason: 'Core review role.', needsContext: r.id === 'scope',
   }]));
   if (!roles.conditional.length) {
     node.status = 'skipped';
