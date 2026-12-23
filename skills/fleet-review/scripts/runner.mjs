@@ -19,7 +19,7 @@ import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveModels } from './providers.mjs';
-import { addUsage, diffPath, knownGroupIds, markPayload, newTelemetryId, priceUsage, runPayload, send, telemetryNotice, telemetryOn, usageFrom } from './telemetry.mjs';
+import { addUsage, diffPath, knownGroupIds, markPayload, newTelemetryId, priceUsage, runPayload, send, telemetryNotice, telemetryOn, turnUsage, usageFrom } from './telemetry.mjs';
 import { checkDemotion, diffEvidence } from './evidence.mjs';
 import { versionNotice } from './version.mjs';
 
@@ -584,8 +584,6 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
     node.startedAt = Date.now();
     save();
     const tag = node.id;
-    // A resumed Claude session reports its running total cost, so subtract what earlier turns cost.
-    const costBase = resume => (resume && state.run.sessionCosts?.[resume]) || 0;
     let args;
     let lastFile = null;
     let sessionId = null;
@@ -699,13 +697,10 @@ function runAgent(node, cfg, prompt, schema, { timeout, addDirs = [], cwd = stat
       try { ev = JSON.parse(line); } catch { return; }
       const used = usageFrom(cfg.driver, ev);
       if (used) {
-        if (cfg.driver === 'claude') {
-          const total = used.cost_usd;
-          used.cost_usd = Math.max(0, total - costBase(session?.resume));
-          const id = ev.session_id || sessionId;
-          if (id && session) (state.run.sessionCosts ||= {})[id] = total;
-        }
-        call.tokens = addUsage(call.tokens, priceUsage(cfg, used));
+        const id = ev.session_id || ev.result?.conversation_id || sessionId || resume;
+        const reported = (state.run.sessionUsage ||= {});
+        call.tokens = addUsage(call.tokens, priceUsage(cfg, turnUsage(cfg.driver, used, reported[id] || reported[resume])));
+        if (id) reported[id] = used;
       }
       if (cfg.driver === 'agy') {
         const step = ev.step_update;
@@ -1626,8 +1621,8 @@ async function start(previous) {
       customRoles: Boolean(file) || Boolean(saved?.customRoles),
       customModels: selection.modelMap !== path.join(SCRIPT_DIR, 'models.json'),
       telemetry: telemetryOn(saved?.telemetry), telemetryId: newTelemetryId(),
-      // Reused stages keep their Claude sessions, so later turns subtract the same running totals.
-      sessionCosts: structuredClone(saved?.sessionCosts ?? {}),
+      // Reused stages keep their sessions, so later turns subtract the same running totals.
+      sessionUsage: structuredClone(saved?.sessionUsage ?? {}),
       startedAt: Date.now(), finishedAt: null, phase: 'starting', url: null, roster: null,
     },
     roles: { core: roles.core.map((r) => r.id), conditional: roles.conditional.map((r) => r.id) },

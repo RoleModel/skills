@@ -30,7 +30,7 @@ export function telemetryNotice(on) {
 }
 
 // Each provider reports usage differently. Normalize to uncached input, cache writes, cache
-// reads and output. Claude's input already excludes cached tokens; Codex and agy include them.
+// reads and output. Claude's and agy's input already excludes cached tokens; Codex includes them.
 export function usageFrom(driver, ev) {
   if (driver === 'claude' && ev.type === 'result' && ev.usage) {
     const u = ev.usage;
@@ -45,8 +45,7 @@ export function usageFrom(driver, ev) {
   }
   if (driver === 'agy' && ev.event === 'result' && ev.result?.usage) {
     const u = ev.result.usage;
-    const cached = u.cache_read_tokens || 0;
-    return { input: Math.max(0, (u.input_tokens || 0) - cached), cache_write: 0, cache_read: cached,
+    return { input: u.input_tokens || 0, cache_write: 0, cache_read: u.cache_read_tokens || 0,
       output: u.output_tokens || 0, cost_usd: 0 };
   }
   // Pi reports usage on each assistant message, with a cost from its own model catalog.
@@ -56,6 +55,17 @@ export function usageFrom(driver, ev) {
       output: u.output || 0, cost_usd: 0, listed_cost: u.cost?.total || 0 };
   }
   return null;
+}
+
+// A resumed session reports some fields as totals since it began: Claude its cost, Codex and agy all
+// their tokens. Take off what the session had reported before, to leave this turn's share.
+const RUNNING_TOTALS = { claude: ['cost_usd'], codex: ['input', 'cache_write', 'cache_read', 'output'],
+  agy: ['input', 'cache_write', 'cache_read', 'output'] };
+
+export function turnUsage(driver, usage, before) {
+  const turn = { ...usage };
+  for (const k of RUNNING_TOTALS[driver] || []) turn[k] = Math.max(0, usage[k] - (before?.[k] || 0));
+  return turn;
 }
 
 // cost_usd is what Claude reports. cost_estimated_usd adds the list price of other providers' tokens
